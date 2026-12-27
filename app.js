@@ -1,7 +1,7 @@
 /* حماية: إجبار HTTPS ومنع التضمين داخل إطار */
 if(location.protocol==='http:'&&!/^(localhost|127\.0\.0\.1)$/.test(location.hostname))location.replace('https:'+location.href.slice(5));
 if(window.top!==window.self){try{window.top.location=window.self.location}catch(x){document.documentElement.innerHTML=''}}
-const APP_V='2.4.0';
+const APP_V='2.6.0';
 const $=s=>document.querySelector(s),CUR={EGP:'ج.م',SAR:'ر.س'},METH=['نقدي','بطاقة','تحويل بنكي','أخرى'];
 const DEF=()=>({tx:[],debts:[],pays:[],bud:{},goals:[],sv:[],cats:{exp:['طعام ومشروبات','مواصلات وبنزين','تسوق','فواتير','إيجار وسكن','صحة وأدوية','ترفيه','سفر','اشتراكات','تعليم','أخرى']},set:{base:'EGP',dark:0,pin:null,salt:null,hide:0,photo:''}});let S=DEF();
 let T='h',F={q:''},D={tab:'me',q:'',s:'new',c:'',v:''},R={p:'m',g:'d',from:'',to:'',c:''},H={},HO={},pend=0,hid=0;
@@ -93,7 +93,7 @@ function showDebt(id){const d=S.debts.find(x=>x.id===id);if(!d)return close();co
 const txi=(x,full)=>`<div class="it x" data-a=etx data-i=${x.id}><div><b>${e(x.desc||x.cat)}</b><small>${e(x.cat)} · ${fdt(x.d,x.tm)} · ${e(x.m)}${x.by?' · '+e(x.by):''}</small></div><span class=r><bdi>${f(x.a)} ${CUR[x.c]}</bdi></span></div>`;
 function home(){const cc=S.set.base,t=today(),m=t.slice(0,7),pm=prevM(m),td=sumTx(x=>x.d===t),exp=sumTx(x=>x.d.startsWith(m)),pe=sumTx(x=>x.d.startsWith(pm)),me=owed('me'),i=owed('i'),a=exp[cc],b=pe[cc];
  const cp=b===0?(a?'لا مصروفات في الشهر السابق':'—'):`${a>=b?'أعلى':'أقل'} بنسبة ${f(Math.abs(a-b)/b*100)}% من الشهر السابق`;
- return `<img src="${e(BR.logo||'icon-192.png')}" alt="" style="width:96px;height:96px;object-fit:contain;display:block;margin:0 auto 8px"><h1 style="text-align:center">${e(BR.name)}</h1><h3 style="text-align:center">مرحباً ${e(localStorage.getItem('fn:'+ME.id)||WHO())}</h3>${balCard()}<div class="c hero"><small>مصروفات اليوم · ${fdate(t)}</small><h2 class=r>${fm(td)}</h2></div>
+ return `<img src="${e(BR.logo||'icon-192.png')}" alt="" style="width:96px;height:96px;object-fit:contain;display:block;margin:0 auto 8px"><h1 style="text-align:center">${e(BR.name)}</h1><h3 style="text-align:center">مرحباً ${e(localStorage.getItem('fn:'+ME.id)||WHO())}</h3>${balCard()}<div class="c hero"><div style="display:flex;justify-content:space-between;align-items:center"><button class=ib data-a=dayh aria-label="إخفاء أو إظهار">${ico(localStorage.getItem('hideDay')?'eyeoff':'eye')}</button><small>مصروفات اليوم · ${fdate(t)}</small></div><h2 class=r>${localStorage.getItem('hideDay')?'<bdi>••••••</bdi>':fm(td)}</h2></div>
  <div class=gr><div class=c><small>مصروفات شهر ${mname(m)}</small><b class=r>${fm(exp)}</b></div><div class=c><small>الفرق عن الشهر الماضي</small><b>${dfm(sub(exp,pe))}</b></div>${HD()?'':`<div class=c><small>ديون مستحقة لي</small><b class=g>${fm(me)}</b></div><div class=c><small>ديون مستحقة عليّ</small><b class=r>${fm(i)}</b></div>`}</div>
   
  <div class=c><div class=row style="margin:0 0 6px;align-items:center"><button class=ib data-a=chp>›</button><h3 style="flex:1;text-align:center;margin:0">مصروفات الأشهر</h3><button class=ib data-a=chn ${CH.off?'':'disabled style="opacity:.35"'}>‹</button></div>${chart()}</div><div class=c><h3>آخر المصروفات</h3>${TX().sort(byT).slice(0,5).map(x=>txi(x,1)).join('')||'<small>ابدأ بإضافة أول مصروف</small>'}</div>`}
@@ -117,7 +117,7 @@ function reports(){const cc=S.set.base,[a,b]=rng(),inR=x=>x.d>=a&&x.d<=b,kl=R.g=
  <div class=row><button class=b style="flex:1" data-a=ex data-i=tx>تصدير المصروفات</button></div><small style="margin-top:6px">ملفات CSV تفتح مباشرة في Excel.</small>`}
 const V={h:home,t:txs,d:()=>HD()?home():debts(),v:savings,r:()=>reports()+`<div class=c style="margin-top:10px"><label>تقرير الشهر<input type=month id=pm value="${cm()}"></label><button class="b p w" data-a=pdf>تقرير PDF شهري</button></div>`,s:()=>settings()},NAV=[['h','⌂','الرئيسية'],['t','≡','المصروفات'],['d','⇄','الديون'],['v','◆','الادخار'],['r','▥','التقارير'],['s','⚙','الإعدادات']];
 function userRender(){$('#app').innerHTML=V[T]();$('#nv').innerHTML=NAV.filter(n=>!(HD()&&n[0]==='d')).map(n=>`<button class="${T===n[0]?'on':''}" data-a=tab data-i=${n[0]}><i>${n[1]}</i>${n[2]}</button>`).join('')}
-function theme(){document.documentElement.dataset.t=S.set.light?'l':'';$('meta[name=theme-color]').content=S.set.light?'#e3f4ea':'#06231c'}
+function theme(){document.documentElement.dataset.t=S.set.light?'l':'';$('meta[name=theme-color]').content=S.set.light?'#ecfbfa':'#042f3a'}
 /* ---------- export / backup ---------- */
 const csv=r=>'\ufeff'+r.map(x=>x.map(c=>{c=String(c??'');if(/^[=+@]/.test(c))c="'"+c;return `"${c.replace(/"/g,'""')}"`}).join(',')).join('\r\n');
 async function dl(name,text,mime){const b=new Blob([text],{type:mime}),fl=new File([b],name,{type:mime});
@@ -536,6 +536,7 @@ function monthPdf(){const m=$('#pm').value||cm(),tx=S.tx.filter(x=>x.d.startsWit
  p.innerHTML=`<h1>أموالي: تقرير شهر ${e(m)}</h1><h3>الإجمالي: ${Object.entries(tot).map(([c,v])=>`${f(v)} ${CUR[c]}`).join(' ، ')||'لا توجد مصروفات'}</h3><h3>حسب التصنيف</h3>${tb(['التصنيف','المبلغ'],Object.entries(cat).map(([k,v])=>{const[n,c]=k.split('|');return[n,f(v)+' '+CUR[c]]}))}<h3>المصروفات</h3>${tb(['التاريخ','التصنيف','الوصف','المبلغ'],tx.map(x=>[x.d.slice(0,10),x.cat,x.desc,f(x.a)+' '+CUR[x.c]]))}${HD()?'':'<h3>الديون المفتوحة حتى اليوم</h3>'+tb(['النوع','الاسم','المتبقي'],S.debts.filter(d=>rem(d)>0).map(d=>[d.dir==='me'?'لي':'عليّ',d.p,f(rem(d))+' '+CUR[d.c]]))}`;
  window.print()}
 A.pdf=monthPdf;
+A.dayh=()=>{localStorage.getItem('hideDay')?localStorage.removeItem('hideDay'):localStorage.setItem('hideDay','1');render()};
 /* مشاركة التطبيق: الرابط يُرسل ولا يُعرض على الشاشة */
 const appUrl=()=>location.origin+location.pathname.replace(/index\.html$/,'');
 A.cpapp=async()=>{try{await navigator.clipboard.writeText(appUrl());toast('تم نسخ رابط التطبيق')}catch{toast('تعذر النسخ')}};
