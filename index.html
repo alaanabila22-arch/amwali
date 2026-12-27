@@ -112,6 +112,14 @@ body{background:var(--bgimg);background-attachment:fixed}
 [data-t=l] .ah{background:rgba(15,107,74,.09)}[data-t=l] input,[data-t=l] select,[data-t=l] textarea{background:rgba(255,255,255,.75)}
 html{background:#06231c}html[data-t=l]{background:#cbe8d7}
 #pr{display:none}@media print{html,body{background:#fff!important;color:#000;padding:0}body>*:not(#pr){display:none!important}#pr{display:block}#pr table{width:100%;border-collapse:collapse}#pr th,#pr td{border:1px solid #999;padding:4px;text-align:right}}
+
+body.bn #nv{display:flex!important;position:fixed;bottom:0;inset-inline:0;top:auto;z-index:16;background:var(--sh);border-top:1px solid var(--b);padding:4px 2px calc(4px + env(safe-area-inset-bottom))}
+body.bn #nv button{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;background:none;border:0;color:var(--t);font:inherit;font-size:11px;padding:6px 0;opacity:.7}
+body.bn #nv button.on{opacity:1;color:#ffd60a;font-weight:700}
+body.bn[data-t] #nv button.on,:root[data-t=l] body.bn #nv button.on{color:var(--p)}
+body.bn #nv i{font-style:normal;font-size:19px;line-height:1}
+body.bn{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+body:not(.bn) #nv{display:none!important}
 </style></head><body>
 <div id="sp" aria-hidden="true"><svg viewBox="0 0 140 140"><path class="tile" pathLength="1" d="M42 12H98a30 30 0 0130 30V98a30 30 0 01-30 30H42A30 30 0 0112 98V42A30 30 0 0142 12Z"/><path class="ltr" pathLength="1" d="M62 54a8 8 0 0116 0V100a8 8 0 01-16 0Z"/><path class="ltr k" pathLength="1" d="M53 42c1-14 13-22 29-18-10 3-16 8-17 18z"/></svg><b>أموالي</b></div><div id="app"></div><div id="m"></div><div id="ts"></div><div id="sb"></div><header id="tb"></header><div id="ov" data-a="menu"></div><aside id="dw"></aside>
 <div id="lk"><form class="sh"><h3>أموالي</h3><small>أدخل رمز PIN</small><input id="pi" type="password" inputmode="numeric" autocomplete="off" style="text-align:center;font-size:22px"><p class="er" id="pe"></p><button class="b p w">فتح</button></form></div>
