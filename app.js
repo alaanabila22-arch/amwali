@@ -8,7 +8,9 @@ let T='h',F={q:''},D={tab:'me',q:'',s:'new',c:'',v:''},R={p:'m',g:'d',from:'',to
 /* ---------- storage ---------- */
 const IDB=n=>{const p=new Promise((res,rej)=>{const r=indexedDB.open(n,1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});return async(m,f)=>{const d=await p;return new Promise((res,rej)=>{const t=d.transaction('kv',m),q=f(t.objectStore('kv'));t.oncomplete=()=>res(q.result);t.onerror=()=>rej(t.error)})}};
 const CFG=window.CFG||{},PROD=!!CFG.url,LC=IDB('fin-cache'),CK=()=>ME&&ME.id;
-const load=async()=>{let v;try{v=await API.load();LOADED=true;if(!SUP)LC('readwrite',s=>s.put(v||null,CK())).catch(()=>{})}catch(x){if(SUP)throw x;v=await LC('readonly',s=>s.get(CK())).catch(()=>null);if(!v)throw x;LOADED=false;toast('لا يوجد اتصال: تعرض آخر نسخة محفوظة (للقراءة فقط)')}S=toDoc(v);SETB.clear();LAST=null;BASE=copy(S);SRV=cj(S)};
+const PK=()=>String(CK())+':p',getP=()=>LC('readonly',s=>s.get(PK())).catch(()=>null),delP=()=>LC('readwrite',s=>s.delete(PK())).catch(()=>{});
+const load=async()=>{let v,p=null;try{v=await API.load();LOADED=true;if(!SUP){p=await getP();if(!p)LC('readwrite',s=>s.put(v||null,CK())).catch(()=>{})}}catch(x){if(SUP)throw x;p=await getP();v=p?p.base:await LC('readonly',s=>s.get(CK())).catch(()=>null);if(!v)throw x;LOADED=true;toast('بدون إنترنت: تغييراتك تُحفظ على الجهاز وتتزامن لاحقًا')}
+ SETB.clear();LAST=null;S=toDoc(p?p.s:v&&copy(v));BASE=toDoc(p?p.base:v&&copy(v));SRV=cj(toDoc(v&&copy(v)));(p?.set||[]).forEach(k=>SETB.add(k));if(p&&navigator.onLine)await save()};
 /* الحفظ: طابور واحد على الجهاز، ودمج فوق آخر نسخة، وكتابة مشروطة برقم النسخة */
 let Q=Promise.resolve(),LAST=null,REV=null,BLOB=null,ROWS=new Map,TXC=0,CUID=null;
 const byId=(a,b)=>String(a.id).localeCompare(String(b.id));
@@ -22,10 +24,11 @@ async function push(){const id=CK(),live=()=>ME&&CK()===id&&LOADED;if(!live())re
    const news=cj(th)!==cj(BASE);S=mergeS(BASE,S,th);BASE=th;if(news&&!$('#m').classList.contains('on'))render()}
   const snap=copy(S),used=[...SETB];snap.tx.sort(byId);LAST=snap;
   try{await API.save(snap)}catch(x){if(x.conflict)continue;throw x}
-  if(!live())return;BASE=snap;SRV=cj(snap);LAST=null;used.forEach(k=>SETB.delete(k));if(!SUP)LC('readwrite',s=>s.put(snap,CK())).catch(()=>{});return}
+  if(!live())return;BASE=snap;SRV=cj(snap);LAST=null;used.forEach(k=>SETB.delete(k));if(!SUP){LC('readwrite',s=>s.put(snap,CK())).catch(()=>{});await delP()}return}
  throw CONFLICT()}
 const save=()=>{if(ME&&ME.role==='admin'&&!SUP)return Promise.resolve();if(!LOADED){toast('الحفظ متوقف: البيانات لم تُحمّل أو لا يوجد اتصال');return Promise.resolve()}
- return queue(push).catch(x=>toast('تعذر الحفظ: '+(x.message||'')))};
+ return queue(push).catch(async x=>{if(SUP)return toast('تعذر الحفظ: '+(x.message||''));
+  try{await LC('readwrite',s=>s.put({s:S,base:BASE,set:[...SETB]},PK()));toast('حُفظ على الجهاز، وسيُزامن عند عودة الاتصال')}catch{toast('تعذر الحفظ')}})};
 /* ---------- utils ---------- */
 const e=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -90,9 +93,9 @@ function showDebt(id){const d=S.debts.find(x=>x.id===id);if(!d)return close();co
 const txi=(x,full)=>`<div class="it x" data-a=etx data-i=${x.id}><div><b>${e(x.desc||x.cat)}</b><small>${e(x.cat)} · ${fdt(x.d,x.tm)} · ${e(x.m)}${x.by?' · '+e(x.by):''}</small></div><span class=r><bdi>${f(x.a)} ${CUR[x.c]}</bdi></span></div>`;
 function home(){const cc=S.set.base,t=today(),m=t.slice(0,7),pm=prevM(m),td=sumTx(x=>x.d===t),exp=sumTx(x=>x.d.startsWith(m)),pe=sumTx(x=>x.d.startsWith(pm)),me=owed('me'),i=owed('i'),a=exp[cc],b=pe[cc];
  const cp=b===0?(a?'لا مصروفات في الشهر السابق':'—'):`${a>=b?'أعلى':'أقل'} بنسبة ${f(Math.abs(a-b)/b*100)}% من الشهر السابق`;
- return `<h1>${e(BR.name)}</h1>${balCard()}<div class="c hero"><small>مصروفات اليوم · ${fdate(t)}</small><h2 class=r>${fm(td)}</h2></div>
- <div class=gr><div class=c><small>مصروفات شهر ${mname(m)}</small><b class=r>${fm(exp)}</b></div><div class=c><small>الفرق عن الشهر الماضي</small><b>${dfm(sub(exp,pe))}</b></div><div class=c><small>ديون مستحقة لي</small><b class=g>${fm(me)}</b></div><div class=c><small>ديون مستحقة عليّ</small><b class=r>${fm(i)}</b></div></div>
-  <div class=qa style="grid-template-columns:1fr 1fr"><button data-a=exp>＋ مصروف</button><button data-a=dme>＋ دين لي</button><button data-a=di>＋ دين عليّ</button><button data-a=payq>تسجيل سداد</button></div>
+ return `<img src="${e(BR.logo||'icon-192.png')}" alt="" style="width:96px;height:96px;object-fit:contain;display:block;margin:0 auto 8px"><h1 style="text-align:center">${e(BR.name)}</h1><h3 style="text-align:center">مرحباً ${e(localStorage.getItem('fn:'+ME.id)||WHO())}</h3>${balCard()}<div class="c hero"><small>مصروفات اليوم · ${fdate(t)}</small><h2 class=r>${fm(td)}</h2></div>
+ <div class=gr><div class=c><small>مصروفات شهر ${mname(m)}</small><b class=r>${fm(exp)}</b></div><div class=c><small>الفرق عن الشهر الماضي</small><b>${dfm(sub(exp,pe))}</b></div>${HD()?'':`<div class=c><small>ديون مستحقة لي</small><b class=g>${fm(me)}</b></div><div class=c><small>ديون مستحقة عليّ</small><b class=r>${fm(i)}</b></div>`}</div>
+  
  <div class=c><div class=row style="margin:0 0 6px;align-items:center"><button class=ib data-a=chp>›</button><h3 style="flex:1;text-align:center;margin:0">مصروفات الأشهر</h3><button class=ib data-a=chn ${CH.off?'':'disabled style="opacity:.35"'}>‹</button></div>${chart()}</div><div class=c><h3>آخر المصروفات</h3>${TX().sort(byT).slice(0,5).map(x=>txi(x,1)).join('')||'<small>ابدأ بإضافة أول مصروف</small>'}</div>`}
 let OP={y:null,m:null};
 const txs=()=>`<h1>المصروفات</h1><input id=sq data-q=F placeholder="بحث..." value="${e(F.q)}"><div id=lst style="margin-top:10px">${txl()}</div><button class="b p w" data-a=exp>＋ إضافة مصروف</button>`;
@@ -112,9 +115,9 @@ function reports(){const cc=S.set.base,[a,b]=rng(),inR=x=>x.d>=a&&x.d<=b,kl=R.g=
  <div class=c><h3>المصروفات حسب الفترة</h3><table>${Object.keys(gp).sort().reverse().map(k=>`<tr><td>${R.g==='d'?fdate(k):k}</td><td class=r>${f(gp[k])} ${CUR[cc]}</td></tr>`).join('')||'<tr><td>لا بيانات</td></tr>'}</table></div>
  
  <div class=row><button class=b style="flex:1" data-a=ex data-i=tx>تصدير المصروفات</button></div><small style="margin-top:6px">ملفات CSV تفتح مباشرة في Excel.</small>`}
-const V={h:home,t:txs,d:debts,v:savings,r:reports,s:settings},NAV=[['h','⌂','الرئيسية'],['t','≡','المصروفات'],['d','⇄','الديون'],['v','◆','الادخار'],['r','▥','التقارير'],['s','⚙','الإعدادات']];
+const V={h:home,t:txs,d:()=>HD()?home():debts(),v:savings,r:()=>reports()+`<div class=c style="margin-top:10px"><label>تقرير الشهر<input type=month id=pm value="${cm()}"></label><button class="b p w" data-a=pdf>تقرير PDF شهري</button></div>`,s:()=>settings()+famCard()},NAV=[['h','⌂','الرئيسية'],['t','≡','المصروفات'],['d','⇄','الديون'],['v','◆','الادخار'],['r','▥','التقارير'],['s','⚙','الإعدادات']];
 function userRender(){$('#app').innerHTML=V[T]();$('#nv').innerHTML=NAV.map(n=>`<button class="${T===n[0]?'on':''}" data-a=tab data-i=${n[0]}><i>${n[1]}</i>${n[2]}</button>`).join('')}
-function theme(){document.documentElement.dataset.t=S.set.light?'l':'';$('meta[name=theme-color]').content=S.set.light?'#f4f5f7':'#06231c'}
+function theme(){document.documentElement.dataset.t=S.set.light?'l':'';$('meta[name=theme-color]').content=S.set.light?'#e3f4ea':'#06231c'}
 /* ---------- export / backup ---------- */
 const csv=r=>'\ufeff'+r.map(x=>x.map(c=>{c=String(c??'');if(/^[=+@]/.test(c))c="'"+c;return `"${c.replace(/"/g,'""')}"`}).join(',')).join('\r\n');
 async function dl(name,text,mime){const b=new Blob([text],{type:mime}),fl=new File([b],name,{type:mime});
@@ -218,6 +221,9 @@ const SUPA={
  async setPass(o,n){const{error}=await SB().auth.signInWithPassword({email:em(ME.username),password:o});if(error)throw Error('كلمة المرور الحالية غير صحيحة');const r=await SB().auth.updateUser({password:n});if(r.error)throw Error(r.error.message)},
  async load(){
   if(SUP){const r=await fn('sup_get',{sid:SUP.sid});REV=r.rev;BLOB={data:r.data,rev:r.rev};ROWS=new Map(r.rows.map(x=>[x.id,x]));CUID=null;return compose()}
+  if(FAM&&FAM.member){const key='fam:'+FAM.owner;if(CUID!==key){CUID=key;ROWS=new Map;TXC=0}
+   let r=await fn('fam_get',{since:TXC});if(r.head<TXC){ROWS=new Map;TXC=0;r=await fn('fam_get',{since:0})}
+   for(const x of r.rows){ROWS.set(x.id,x);TXC=x.seq}REV=r.rev;BLOB=r.data?{data:r.data,rev:r.rev}:null;return compose()}
   const uid=ME.id,one=(t,f)=>SB().from(t).select(f).eq('user_id',uid).maybeSingle().then(r=>{if(r.error)throw r.error;return r.data});
   if(CUID!==uid){const c=await LC('readonly',s=>s.get('tx:'+uid)).catch(()=>null);CUID=uid;ROWS=new Map(c?.rows||[]);TXC=c?.cur||0;BLOB=null}
   /* المصروفات: ننزّل الصفوف التي تغيرت فقط */
@@ -231,7 +237,11 @@ const SUPA={
   for(const x of tx){ids.add(x.id);const r=ROWS.get(x.id);if(!r||r.deleted||cj(r.data)!==cj(x))items.push({id:x.id,rev:r?r.rev:null,data:x,deleted:false})}
   for(const r of ROWS.values())if(!r.deleted&&!ids.has(r.id))items.push({id:r.id,rev:r.rev,data:{},deleted:true});
   const changed=!BLOB||cj(blob)!==cj(BLOB.data);
-  if(SUP){if(!items.length&&!changed)return;const r=await fn('sup_put',{sid:SUP.sid,data:blob,rev:REV,items});if(r.conflict)throw CONFLICT();REV=r.rev;return}
+  const mem=!SUP&&FAM&&FAM.member;
+  if(SUP||mem){const noSet=o=>{const{set,...r}=o||{};return cj(r)},ch=mem?!BLOB||noSet(blob)!==noSet(BLOB.data):changed;
+   if(!items.length&&!ch)return;
+   /* دفعات صغيرة، والملف يُرسل مع آخر دفعة فقط */
+   for(let i=0;;i+=500){const last=i+500>=items.length,r=await fn(SUP?'sup_put':'fam_put',{sid:SUP?.sid,data:last&&ch?blob:null,rev:REV,items:items.slice(i,i+500)});if(r.conflict)throw CONFLICT();if(last){REV=r.rev;if(ch)BLOB={data:copy(blob),rev:REV};return}}}
   for(let i=0;i<items.length;i+=500){const{error}=await SB().rpc('apply_entries',{p_user:ME.id,p_items:items.slice(i,i+500)});if(error){if(error.code==='23505'||error.message==='conflict')throw CONFLICT();throw error}}
   if(!changed)return;
   const t=SB().from('user_data'),row={data:blob,updated_at:new Date().toISOString()};
@@ -244,14 +254,15 @@ const API=PROD?SUPA:DEMO;
 async function authSubmit(ev){ev.preventDefault();const f=Object.fromEntries(new FormData(ev.target)),er=$('#ae'),b=ev.target.querySelector('button.p'),m=AU.m;if(b.disabled)return;er.textContent='';b.disabled=true;
  try{
   if(m==='in'){const u=(f.u||'').trim().toLowerCase();if(!u||!f.p)throw Error('أدخل اسم المستخدم وكلمة المرور');ME=await API.signIn(u,f.p)}
-  else if(m==='up'){const u=(f.u||'').trim().toLowerCase(),ph=norm(f.ph);if(!vU(u))throw Error('اسم المستخدم 3 إلى 20 حرفًا إنجليزيًا أو أرقامًا أو _ . -');if(!ph)throw Error('رقم الهاتف غير صحيح');if(!vP(f.p))throw Error('كلمة المرور 8 أحرف على الأقل وتحتوي حروفًا وأرقامًا');if(f.p!==f.p2)throw Error('كلمتا المرور غير متطابقتين');ME=await API.signUp(u,f.p,ph)}
+  else if(m==='up'){const u=(f.u||'').trim().toLowerCase(),ph=norm(f.ph);const nm=['n1','n2','n3'].map(k=>(f[k]||'').trim());if(nm.some(x=>!x))throw Error('اكتب الاسم الأول والأوسط والأخير');if(!vU(u))throw Error('اسم المستخدم 3 إلى 20 حرفًا إنجليزيًا أو أرقامًا أو _ . -');if(!ph)throw Error('رقم الهاتف غير صحيح');if(!vP(f.p))throw Error('كلمة المرور 8 أحرف على الأقل وتحتوي حروفًا وأرقامًا');if(f.p!==f.p2)throw Error('كلمتا المرور غير متطابقتين');ME=await API.signUp(u,f.p,ph);localStorage.setItem('fn:'+ME.id,nm[0]);localStorage.setItem('who',nm[0]);try{await SB().auth.updateUser({data:{first_name:nm[0],middle_name:nm[1],last_name:nm[2]}})}catch{}}
   else if(m==='fp'){const ph=norm(f.ph);if(!ph)throw Error('رقم الهاتف غير صحيح');await API.otpSend(ph);AU.ph=ph;AU.m='fp2';toast('إن كان الرقم مسجلًا فسيصلك رمز التحقق');return authRender()}
   else{if(!vP(f.p))throw Error('كلمة المرور 8 أحرف على الأقل وتحتوي حروفًا وأرقامًا');ME=await API.otpVerify(AU.ph,(f.c||'').trim(),f.p)}
   AU.m='in';await enter()
  }catch(x){er.textContent=x.message||'حدث خطأ';b.disabled=false}}
 /* ---------- حساب المستخدم ---------- */
 const acctCard=()=>SUP?'<div class=c><small>وضع الدعم: بيانات الحساب غير قابلة للتعديل</small></div>':`<div class=c><h3>الحساب</h3><div class=it style="gap:12px"><div style="display:flex;align-items:center;gap:12px">${uav(ME.username)}<small>الصورة الشخصية</small></div><div style="display:flex;gap:6px"><button class=b data-a=ph>تغيير</button>${S.set.photo?'<button class="b d" data-a=phx>إزالة</button>':''}</div></div><input type=file id=phf accept="image/*" hidden><div class=it><small>اسم المستخدم</small><b>${e(ME.username)}</b></div><div class=it><small>رقم الهاتف</small><b><bdi>${e(ME.phone||'—')}</bdi></b></div><div class=row><button class=b style="flex:1" data-a=prof>تعديل البيانات</button><button class=b style="flex:1" data-a=cpw>تغيير كلمة المرور</button></div><button class="b w d" data-a=logout>تسجيل الخروج</button></div>`;
-async function enter(){try{if(ME.role==='admin'&&!SUP){S=DEF();LOADED=false;theme();return render()}
+async function enter(){try{await famInit();try{const n=(await SB().auth.getSession()).data.session.user.user_metadata.first_name;if(n)localStorage.setItem('fn:'+ME.id,n)}catch{}
+if(ME.role==='admin'&&!SUP){S=DEF();LOADED=false;theme();return render()}
  await load();if(PROD&&!SUP&&LOADED&&!(S.tx.length||S.debts.length||S.pays.length))await legacy();T='h';theme();render();lock();needWho()}
  catch(x){$('#nv').style.display='none';$('#app').innerHTML=`<div class=c style="margin-top:40px"><h3>تعذر تحميل بياناتك</h3><small>${e(x.message||'')}</small><button class="b p w" data-a=retry>إعادة المحاولة</button><button class="b w" data-a=logout>تسجيل الخروج</button></div>`}}
 async function legacy(){try{const v=await IDB('fin')('readonly',s=>s.get('s'));if(v&&((v.tx||[]).length||(v.debts||[]).length)&&confirm('وجدنا بيانات مالية محفوظة على هذا الجهاز من النسخة السابقة. هل تريد استيرادها إلى حسابك؟')){S={...S,...v,set:{...S.set,...v.set}};S.tx=S.tx.filter(x=>x.t!=='inc');await save()}}catch{}}
@@ -264,7 +275,7 @@ async function ulist(){const q=AV.q.trim(),l=await API.adm('users',{q,qn:norm(q)
 const ADM={
  async st(){const s=await API.adm('stats');return `<div class=gr>${[['إجمالي المستخدمين',s.total],['الحسابات النشطة',s.active],['الحسابات الموقوفة',s.sus],['تسجيلات جديدة (7 أيام)',s.new7],['سجّلوا دخولهم (24 ساعة)',s.recent]].map(x=>`<div class=c><small>${x[0]}</small><b style="font-size:22px">${x[1]}</b></div>`).join('')}</div>`},
  async us(){return `<input data-aq placeholder="بحث باسم المستخدم أو رقم الهاتف..." value="${e(AV.q)}"><div id=ul style="margin-top:10px">${await ulist()}</div>`},
- async nt(){return feed(await API.adm('notif'),x=>`<b>${e(x.username)}</b> <small style="display:inline"><bdi>${e(x.phone||'')}</bdi></small>`,x=>`${e(x.type||'')} · ${e(x.os||'')} · ${e(x.br||'')} · IP: <bdi>${e(x.ip||'—')}</bdi>`,'لا توجد إشعارات دخول')},
+ async nt(){return feed(await API.adm('notif'),x=>`<b>${e(x.name||'بدون اسم')}</b> <small style="display:inline">اسم المستخدم: <bdi>${e(x.username)}</bdi> · <bdi>${e(x.phone||'')}</bdi></small>`,x=>`نوع الجوال: ${e(x.type||'')} · ${e(x.os||'')} · ${e(x.br||'')} · IP: <bdi>${e(x.ip||'—')}</bdi>`,'لا توجد إشعارات دخول')},
  async fl(){const l=await API.adm('fails'),now=Date.now(),c={};l.forEach(x=>{if(now-x.at<36e5)c[x.username]=(c[x.username]||0)+1});const sus=Object.entries(c).filter(([k,v])=>v>=5);
   return(sus.length?`<div class=c style="border-color:var(--r)"><b class=r>تنبيه أمني</b><small>محاولات دخول فاشلة متكررة خلال ساعة: ${sus.map(([k,v])=>e(k)+' ('+v+')').join('، ')}</small></div>`:'')+feed(l,x=>`<b>${e(x.username||'—')}</b> <span class=r>${e(x.why||'')}</span>`,x=>`${e(x.type||'')} · ${e(x.os||'')} · ${e(x.br||'')} · IP: <bdi>${e(x.ip||'—')}</bdi>`,'لا توجد محاولات فاشلة')},
  async au(){return feed(await API.adm('audit'),x=>`<b>${e(x.actor)}</b> · ${e(x.action)}${x.target?' · '+e(x.target):''}`,x=>e(x.detail||''),'السجل فارغ')},
@@ -286,7 +297,7 @@ Object.assign(A,{
  am:d=>{AU.m=d.i;authRender()},retry:()=>enter(),at:d=>{AV.t=d.i;admRender()},
  prof(){form('تعديل بيانات الحساب',[{k:'u',l:'اسم المستخدم'},{k:'ph',l:'رقم الهاتف',t:'tel'}],{u:ME.username,ph:ME.phone},async d=>{const u=d.u.trim().toLowerCase(),ph=norm(d.ph);if(!vU(u))return'اسم المستخدم غير صالح';if(!ph)return'رقم الهاتف غير صحيح';try{ME=await API.setProfile(u,ph)}catch(x){return x.message}})},
  cpw(){form('تغيير كلمة المرور',[{k:'o',l:'كلمة المرور الحالية',t:'password'},{k:'n',l:'كلمة المرور الجديدة (8 أحرف على الأقل)',t:'password'},{k:'n2',l:'تأكيد كلمة المرور الجديدة',t:'password'}],{},async d=>{if(!vP(d.n))return'كلمة المرور 8 أحرف على الأقل وتحتوي حروفًا وأرقامًا';if(d.n!==d.n2)return'كلمتا المرور غير متطابقتين';try{await API.setPass(d.o,d.n)}catch(x){return x.message}})},
- async logout(){if(!confirm('تسجيل الخروج؟'))return;try{await API.out()}catch{}LC('readwrite',s=>s.delete(CK())).catch(()=>{});if(CUID){const k='tx:'+CUID;LC('readwrite',s=>s.delete(k)).catch(()=>{})}CUID=null;ROWS=new Map;TXC=0;BLOB=null;ME=null;SUP=null;localStorage.removeItem('sup');endUi();T='h';AU.m='in';try{BR=await API.brand()}catch{}render()},
+ async logout(){if(!await askOut())return;try{await API.out()}catch{}LC('readwrite',s=>s.delete(CK())).catch(()=>{});delP();if(CUID){const k='tx:'+CUID;LC('readwrite',s=>s.delete(k)).catch(()=>{})}CUID=null;ROWS=new Map;TXC=0;BLOB=null;ME=null;SUP=null;localStorage.removeItem('sup');endUi();T='h';AU.m='in';try{BR=await API.brand()}catch{}render()},
  async astat(d){const s=d.s==='active'?'suspended':'active';if(!confirm(s==='suspended'?'إيقاف هذا الحساب؟':'إعادة تفعيل هذا الحساب؟'))return;try{await API.adm('status',{id:d.i,status:s});toast('تم');admBody()}catch(x){toast(x.message)}},
  async adel(d){if(!confirm('حذف الحساب '+d.n+' نهائيًا مع كل بياناته؟ لا يمكن التراجع.')||!confirm('تأكيد أخير: حذف '+d.n+'؟'))return;try{await API.adm('del',{id:d.i});toast('تم الحذف');admBody()}catch(x){toast(x.message)}},
  async aedit(d){try{const u=(await API.adm('users',{q:d.n,qn:''})).find(x=>x.id===d.i),g=await API.adm('getset');form('تعديل حساب '+e(d.n),[{k:'u',l:'اسم المستخدم'},{k:'ph',l:'رقم الهاتف',t:'tel'},{k:'pl',l:'الباقة',t:'sel',o:g.plans.map(p=>[p.id,p.name])}],{u:u.username,ph:u.phone,pl:u.plan},async x=>{const un=x.u.trim().toLowerCase(),ph=norm(x.ph);if(!vU(un))return'اسم المستخدم غير صالح';if(!ph)return'رقم الهاتف غير صحيح';try{await API.adm('edit',{id:d.i,username:un,phone:ph,plan:x.pl})}catch(y){return y.message}})}catch(x){toast(x.message)}},
@@ -308,13 +319,13 @@ function chrome(){const tb=$('#tb'),dw=$('#dw'),B=document.body;
   items=adm?[['st','bars','الإحصائيات'],['us','user','المستخدمون'],['nt','bell','الإشعارات'],['fl','lock','دخول فاشل'],['sg','bulb','الاقتراحات'],['au','list','سجل التدقيق'],['gs','gear','الإعدادات']]:NAV.map(n=>[n[0],{h:'home',t:'list',d:'swap',v:'save',r:'bars',s:'gear'}[n[0]],n[2]]);
  B.classList.add('tbv');tb.style.display='flex';dw.style.display='flex';
  tb.innerHTML=`<button class=ib data-a=menu>${ico('menu')}</button><b>${e(BR.name)}</b>${uav(nm)}`;
- dw.innerHTML=`<div class=dbrand>${BR.logo?`<img class=logo style="margin:0" src="${e(BR.logo)}">`:av(BR.name)}<div><b>${e(BR.name)}</b><small>${adm?'لوحة المدير':'إدارة المصروفات والديون'}</small></div></div>${items.map(i=>(!adm&&lab[i[0]]?`<div class=ml>${lab[i[0]]}</div>`:'')+`<button class="mi ${cur===i[0]?'on':''}" data-a=dnav data-i=${i[0]}>${ico(i[1])}<span>${i[2]}</span></button>`).join('')}<div class=df>${uav(nm)}<div style="flex:1"><b>${e(nm)}</b><small>${adm?'المدير':SUP?'وضع الدعم':'المستخدم'}</small></div><button class=ib data-a=dlock>${ico('lock')}</button><button class=ib data-a=logout>${ico('out')}</button></div>`}
+ dw.innerHTML=`<div class=dbrand><img class=logo style="margin:0" alt="" src="${e(BR.logo||'icon-192.png')}"><div><b>${e(BR.name)}</b><small>${adm?'لوحة المدير':'إدارة المصروفات والديون'}</small></div></div>${items.filter(i=>!(HD()&&i[0]==='d')).map(i=>(!adm&&lab[i[0]]?`<div class=ml>${lab[i[0]]}</div>`:'')+`<button class="mi ${cur===i[0]?'on':''}" data-a=dnav data-i=${i[0]}>${ico(i[1])}<span>${i[2]}</span></button>`).join('')}<div class=df>${uav(nm)}<div style="flex:1"><b>${e(nm)}</b><small>${adm?'المدير':SUP?'وضع الدعم':'المستخدم'}</small></div><button class=ib data-a=dlock>${ico('lock')}</button><button class=ib data-a=logout>${ico('out')}</button></div>`}
 function render(){render0();chrome()}
 const fld=(l,n,t,ic,x='')=>`<label>${l}<div class=fi><input name=${n} ${t==='password'?`id=pw_${n} `:''}type=${t} ${x}>${ico(ic)}${t==='password'?`<button type=button class=ey data-a=eye data-i=pw_${n}>${ico('eye')}</button>`:''}</div></label>`;
 function authRender(){$('#nv').style.display='none';document.title=BR.name;const m=AU.m,T0={in:['بوابة المستخدمين','تسجيل الدخول','أدخل اسم المستخدم وكلمة المرور.'],up:['حساب جديد','إنشاء حساب','أنشئ حسابك لتبدأ بتنظيم مصروفاتك وديونك.'],fp:['استعادة الحساب','نسيت كلمة المرور','أدخل رقم هاتفك المسجل وسنرسل لك رمز تحقق.'],fp2:['التحقق','رمز التحقق','أدخل الرمز المرسل إلى '+AU.ph+' وكلمة المرور الجديدة.']}[m];
- $('#app').innerHTML=`<div class=auth><div class=ac><div class=ah>${BR.logo?`<img class=logo style="margin:0 0 8px" src="${e(BR.logo)}">`:''}<h1>${e(BR.name)}</h1><small>إدارة المصروفات والديون</small></div><div class=ab><div class=k>${T0[0]}</div><h2>${T0[1]}</h2><p>${T0[2]}</p><form id=af>${
+ $('#app').innerHTML=`<div class=auth><div class=ac><div class=ah style="text-align:center"><img class=logo style="width:110px;height:110px;margin:0 auto 10px" alt="" src="${e(BR.logo||'icon-192.png')}"><h1>${e(BR.name)}</h1><small>إدارة المصروفات والديون</small></div><div class=ab><div class=k>${T0[0]}</div><h3>مرحباً</h3><h2>${T0[1]}</h2><p>${T0[2]}</p><form id=af>${
   m==='in'?fld('اسم المستخدم','u','text','user','autocomplete=username autocapitalize=off')+fld('كلمة المرور','p','password','lock','autocomplete=current-password')
- :m==='up'?fld('اسم المستخدم (حروف إنجليزية وأرقام)','u','text','user','autocomplete=username autocapitalize=off')+fld('رقم الهاتف (لاستعادة كلمة المرور)','ph','tel','phone','inputmode=tel placeholder=01xxxxxxxxx')+fld('كلمة المرور (8 أحرف على الأقل)','p','password','lock','autocomplete=new-password')+fld('تأكيد كلمة المرور','p2','password','lock','autocomplete=new-password')
+ :m==='up'?fld('الاسم الأول','n1','text','user','required maxlength=30')+fld('الاسم الأوسط','n2','text','user','required maxlength=30')+fld('الاسم الأخير','n3','text','user','required maxlength=30')+fld('اسم المستخدم (حروف إنجليزية وأرقام)','u','text','user','autocomplete=username autocapitalize=off')+fld('رقم الهاتف (لاستعادة كلمة المرور)','ph','tel','phone','inputmode=tel placeholder=01xxxxxxxxx')+fld('كلمة المرور (8 أحرف على الأقل)','p','password','lock','autocomplete=new-password')+fld('تأكيد كلمة المرور','p2','password','lock','autocomplete=new-password')
  :m==='fp'?fld('رقم الهاتف المسجل','ph','tel','phone','inputmode=tel')
  :fld('رمز التحقق','c','text','lock','inputmode=numeric autocomplete=one-time-code')+fld('كلمة المرور الجديدة (8 أحرف على الأقل)','p','password','lock','autocomplete=new-password')}<p class=er id=ae></p><button class="b p w">${{in:'دخول آمن',up:'إنشاء حساب',fp:'إرسال الرمز',fp2:'تغيير كلمة المرور'}[m]}${m==='in'?ico('in'):''}</button></form>
  <div class=row style="justify-content:center;flex-wrap:wrap">${m==='in'?`${BR.reg?'<button class=b data-a=am data-i=up>حساب جديد</button>':''}<button class=b data-a=am data-i=fp>نسيت كلمة المرور؟</button>`:'<button class=b data-a=am data-i=in>رجوع لتسجيل الدخول</button>'}</div></div></div></div>`;
@@ -407,6 +418,7 @@ function mergeS(base,mine,theirs){const out=JSON.parse(JSON.stringify(theirs));
  out.set={...(theirs.set||{})};for(const k in mine.set)if(JSON.stringify(mine.set[k])!==JSON.stringify((base.set||{})[k]))out.set[k]=mine.set[k];
  out.cats=mine.cats;return out}
 async function sync(){if(busy||!ME||!LOADED||(ME.role==='admin'&&!SUP)||$('#m').classList.contains('on')||document.getElementById('ob'))return;busy=true;
+ if(!SUP&&await getP()){if(navigator.onLine){await save();render()}busy=false;return}
  try{await queue(async()=>{if(cj(S)!==cj(BASE))return push();const id=CK(),v=await API.load();if(!v||!ME||CK()!==id||cj(S)!==cj(BASE))return;const th=toDoc(v);if(cj(th)!==SRV){S=th;BASE=copy(th);SRV=cj(th);render()}})}catch{}busy=false}
 setInterval(()=>{if(!document.hidden)sync()},30000);
 /* ---- شاشة أول تشغيل ---- */
@@ -500,6 +512,35 @@ function balForm(){form('المبلغ الذي معي هذا الشهر',[{k:'op
 /* سجل السداد والتحصيل داخل قسم الديون (مستقل تمامًا عن المصروفات) */
 const debtLog=()=>{const ids=new Set(DBT().map(d=>d.id)),l=S.pays.filter(p=>ids.has(p.did)).sort(byT).slice(0,15);return`<div class=c><h3>آخر عمليات السداد والتحصيل</h3>${l.map(p=>{const d=S.debts.find(x=>x.id===p.did);return`<div class=it><div><b>${e(d.p)}</b><small>${d.dir==='me'?'تحصيل':'سداد'} · ${fdt(p.d,p.tm)}${p.by?' · '+e(p.by):''}</small></div><b class=${d.dir==='me'?'g':'r'}>${f(p.a)} ${CUR[d.c]}</b></div>`}).join('')||'<small>لا توجد عمليات بعد</small>'}</div><div class=row><button class=b style="flex:1" data-a=ex data-i=db>تصدير الديون</button><button class=b style="flex:1" data-a=ex data-i=py>تصدير السداد</button></div>`};
 setInterval(chk,3e5);
+function monthPdf(){const m=$('#pm').value||cm(),tx=S.tx.filter(x=>x.d.startsWith(m)).sort((a,b)=>a.d.localeCompare(b.d)),
+ tb=(h,r)=>`<table><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr>${r.map(l=>`<tr>${l.map(x=>`<td>${e(x??'')}</td>`).join('')}</tr>`).join('')}</table>`,tot={},cat={};
+ for(const x of tx){tot[x.c]=round((tot[x.c]||0)+x.a);const k=(x.cat||'غير محدد')+'|'+x.c;cat[k]=round((cat[k]||0)+x.a)}
+ let p=document.getElementById('pr');if(!p){p=document.createElement('div');p.id='pr';document.body.appendChild(p)}
+ p.innerHTML=`<h1>أموالي: تقرير شهر ${e(m)}</h1><h3>الإجمالي: ${Object.entries(tot).map(([c,v])=>`${f(v)} ${CUR[c]}`).join(' ، ')||'لا توجد مصروفات'}</h3><h3>حسب التصنيف</h3>${tb(['التصنيف','المبلغ'],Object.entries(cat).map(([k,v])=>{const[n,c]=k.split('|');return[n,f(v)+' '+CUR[c]]}))}<h3>المصروفات</h3>${tb(['التاريخ','التصنيف','الوصف','المبلغ'],tx.map(x=>[x.d.slice(0,10),x.cat,x.desc,f(x.a)+' '+CUR[x.c]]))}${HD()?'':'<h3>الديون المفتوحة حتى اليوم</h3>'+tb(['النوع','الاسم','المتبقي'],S.debts.filter(d=>rem(d)>0).map(d=>[d.dir==='me'?'لي':'عليّ',d.p,f(rem(d))+' '+CUR[d.c]]))}`;
+ window.print()}
+A.pdf=monthPdf;addEventListener('online',()=>sync());
+const askOut=()=>new Promise(res=>{const o=document.createElement('div');o.style.cssText='position:fixed;inset:0;z-index:95;background:#000a;display:flex;align-items:center;justify-content:center;padding:24px';
+ o.innerHTML='<div class="c sh" style="width:100%;max-width:320px"><button class="b w d">تسجيل خروج</button><button class="b w">إلغاء</button></div>';
+ const[y,n]=o.querySelectorAll('button'),done=v=>{o.remove();res(v)};y.onclick=()=>done(true);n.onclick=()=>done(false);document.body.appendChild(o)});
+/* تحديث تلقائي: إذا تغيّرت ملفات الموقع يعاد تحميل التطبيق */
+let VER=null;async function checkVer(){try{const t=(await Promise.all(['index.html','app.js','config.js'].map(u=>fetch(u,{cache:'no-store'}).then(r=>{if(!r.ok)throw 0;return r.text()})))).join('');
+ if(VER===null)VER=t;else if(t!==VER&&!$('#m').classList.contains('on'))location.reload()}catch{}}
+checkVer();setInterval(checkVer,3e5);document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkVer()});
+let FAM=null;const HD=()=>!!(!SUP&&FAM&&FAM.member&&FAM.hide);
+async function famInit(){FAM=null;if(!(window.CFG||{}).url||!ME||ME.role==='admin'||SUP)return;const k='fam:'+ME.id,old=JSON.parse(localStorage.getItem(k)||'null');
+ try{FAM=await fn('fam_status',{})}catch{FAM=old;return}
+ const sig=x=>x&&x.member?x.owner+x.hide:'';if(sig(old)!==sig(FAM))for(const key of[CK(),String(CK())+':p'])await LC('readwrite',s=>s.delete(key)).catch(()=>{});
+ localStorage.setItem(k,JSON.stringify(FAM))}
+function famCard(){if(!FAM||SUP)return'';const F=FAM,w=t=>`<div class=c style="margin-top:10px"><h3>الأسرة</h3>${t}</div>`;
+ if(F.member)return w(`<p>أنت مستخدم إضافي مع <b>${e(F.ownerName)}</b></p><button class="b w d" data-a=famleave>الخروج من الأسرة</button>`);
+ return w(`<p>أنت المستخدم الأساسي</p>${F.code?`<p>رمز الدعوة: <b><bdi>${e(F.code)}</bdi></b></p>
+ <button class="b w" data-a=famhide>${F.hide?'الديون مخفية عن الإضافيين ✓ (اضغط للإظهار)':'الديون ظاهرة للإضافيين (اضغط للإخفاء)'}</button>`:''}
+ <button class="b p w" data-a=famcode>${F.code?'تغيير رمز الدعوة':'إنشاء رمز دعوة'}</button>
+ ${F.members.map(m=>`<div class=it><b>${e(m.name)}</b><button class="b d" data-a=famrm data-i="${e(m.id)}">إزالة</button></div>`).join('')}
+ ${F.members.length?'':'<label>عندك رمز دعوة؟<input id=fjc maxlength=10></label><button class="b w" data-a=famjoin>انضمام إلى أسرة</button>'}`)}
+const famDo=async(a,b,reload)=>{try{await fn(a,b||{});if(reload)return location.reload();FAM=await fn('fam_status',{});render()}catch(x){toast(x.message)}};
+Object.assign(A,{famcode:()=>famDo('fam_code'),famhide:()=>famDo('fam_hide',{hide:!FAM.hide}),famrm:d=>famDo('fam_remove',{id:d.i}),
+ famjoin:()=>famDo('fam_join',{code:$('#fjc').value},true),famleave:()=>famDo('fam_leave',{},true)});
 async function boot(){navigator.storage?.persist?.();try{ME=await API.init();BR=await API.brand()}catch(x){toast('تعذر الاتصال بالخادم')}
  if(SUP&&(!ME||ME.role!=='admin'||Date.now()>SUP.exp)){SUP=null;localStorage.removeItem('sup')}
  if(ME)await enter();else render();showOnb();spOff();chk()}
