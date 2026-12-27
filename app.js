@@ -1,16 +1,31 @@
 /* حماية: إجبار HTTPS ومنع التضمين داخل إطار */
 if(location.protocol==='http:'&&!/^(localhost|127\.0\.0\.1)$/.test(location.hostname))location.replace('https:'+location.href.slice(5));
 if(window.top!==window.self){try{window.top.location=window.self.location}catch(x){document.documentElement.innerHTML=''}}
-const APP_V='2.1.0';
+const APP_V='2.2.0';
 const $=s=>document.querySelector(s),CUR={EGP:'ج.م',SAR:'ر.س'},METH=['نقدي','بطاقة','تحويل بنكي','أخرى'];
 const DEF=()=>({tx:[],debts:[],pays:[],bud:{},goals:[],sv:[],cats:{exp:['طعام ومشروبات','مواصلات وبنزين','تسوق','فواتير','إيجار وسكن','صحة وأدوية','ترفيه','سفر','اشتراكات','تعليم','أخرى']},set:{base:'EGP',dark:0,pin:null,salt:null,hide:0,photo:''}});let S=DEF();
 let T='h',F={q:''},D={tab:'me',q:'',s:'new',c:'',v:''},R={p:'m',g:'d',from:'',to:'',c:''},H={},HO={},pend=0,hid=0;
 /* ---------- storage ---------- */
 const IDB=n=>{const p=new Promise((res,rej)=>{const r=indexedDB.open(n,1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});return async(m,f)=>{const d=await p;return new Promise((res,rej)=>{const t=d.transaction('kv',m),q=f(t.objectStore('kv'));t.oncomplete=()=>res(q.result);t.onerror=()=>rej(t.error)})}};
 const CFG=window.CFG||{},PROD=!!CFG.url,LC=IDB('fin-cache'),CK=()=>ME&&ME.id;
-const PK=()=>String(CK())+':p',getP=()=>LC('readonly',s=>s.get(PK())).catch(()=>null),delP=()=>LC('readwrite',s=>s.delete(PK())).catch(()=>{});
-const load=async()=>{let v,ob=null;try{v=await API.load();if(!SUP){const p=await getP();if(p){v=mergeS(p.base,p.s,v||p.base);await API.save(v);await delP()}}LOADED=true;if(!SUP)LC('readwrite',s=>s.put(v||null,CK())).catch(()=>{})}catch(x){if(SUP)throw x;const p=await getP();v=p?p.s:await LC('readonly',s=>s.get(CK())).catch(()=>null);if(!v)throw x;ob=p&&p.base;LOADED=true;toast('بدون إنترنت: تغييراتك تُحفظ على الجهاز وتتزامن لاحقًا')}S=DEF();if(v){S={...S,...v,set:{...S.set,...v.set}};S.tx=(S.tx||[]).filter(x=>x.t!=='inc')}migBal();BASE=ob||JSON.parse(JSON.stringify(S));SRV=cj(v||null)};
-const save=async()=>{if(ME&&ME.role==='admin'&&!SUP)return;if(!LOADED){toast('الحفظ متوقف: البيانات لم تُحمّل أو لا يوجد اتصال');return}try{if(BASE){const srv=await API.load();if(srv)S=mergeS(BASE,S,srv)}await API.save(S);BASE=JSON.parse(JSON.stringify(S));SRV=cj(S);if(!SUP){LC('readwrite',s=>s.put(S,CK())).catch(()=>{});await delP()}}catch(x){if(SUP)return toast('تعذر الحفظ: '+(x.message||''));try{await LC('readwrite',s=>s.put({s:S,base:BASE},PK()));toast('حُفظ على الجهاز، وسيُزامن عند عودة الاتصال')}catch{toast('تعذر الحفظ')}}};
+const load=async()=>{let v;try{v=await API.load();LOADED=true;if(!SUP)LC('readwrite',s=>s.put(v||null,CK())).catch(()=>{})}catch(x){if(SUP)throw x;v=await LC('readonly',s=>s.get(CK())).catch(()=>null);if(!v)throw x;LOADED=false;toast('لا يوجد اتصال: تعرض آخر نسخة محفوظة (للقراءة فقط)')}S=toDoc(v);SETB.clear();LAST=null;BASE=copy(S);SRV=cj(S)};
+/* الحفظ: طابور واحد على الجهاز، ودمج فوق آخر نسخة، وكتابة مشروطة برقم النسخة */
+let Q=Promise.resolve(),LAST=null,REV=null,BLOB=null,ROWS=new Map,TXC=0,CUID=null;
+const byId=(a,b)=>String(a.id).localeCompare(String(b.id));
+function compose(){const tx=[...ROWS.values()].filter(r=>!r.deleted).map(r=>r.data);return BLOB||tx.length?copy({...BLOB?.data,tx:tx.sort(byId)}):null}
+const SETB=new Set(),copy=o=>JSON.parse(JSON.stringify(o)),CONFLICT=()=>Object.assign(Error('تعديل متزامن، أعد المحاولة'),{conflict:true});
+function toDoc(v){const d=DEF(),o=v?{...d,...v,set:{...d.set,...v.set}}:d;o.tx=(o.tx||[]).filter(x=>x.t!=='inc').sort(byId);migBal(o);return o}
+const queue=fn=>Q=Q.then(fn,fn);
+async function push(){const id=CK(),live=()=>ME&&CK()===id&&LOADED;if(!live())return;
+ for(let n=0;n<5;n++){const v=await API.load();if(!live())return;
+  if(v){const th=toDoc(v);if(LAST&&cj(th)===cj(LAST)){BASE=LAST;SETB.clear()}
+   const news=cj(th)!==cj(BASE);S=mergeS(BASE,S,th);BASE=th;if(news&&!$('#m').classList.contains('on'))render()}
+  const snap=copy(S),used=[...SETB];snap.tx.sort(byId);LAST=snap;
+  try{await API.save(snap)}catch(x){if(x.conflict)continue;throw x}
+  if(!live())return;BASE=snap;SRV=cj(snap);LAST=null;used.forEach(k=>SETB.delete(k));if(!SUP)LC('readwrite',s=>s.put(snap,CK())).catch(()=>{});return}
+ throw CONFLICT()}
+const save=()=>{if(ME&&ME.role==='admin'&&!SUP)return Promise.resolve();if(!LOADED){toast('الحفظ متوقف: البيانات لم تُحمّل أو لا يوجد اتصال');return Promise.resolve()}
+ return queue(push).catch(x=>toast('تعذر الحفظ: '+(x.message||'')))};
 /* ---------- utils ---------- */
 const e=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -75,9 +90,9 @@ function showDebt(id){const d=S.debts.find(x=>x.id===id);if(!d)return close();co
 const txi=(x,full)=>`<div class="it x" data-a=etx data-i=${x.id}><div><b>${e(x.desc||x.cat)}</b><small>${e(x.cat)} · ${fdt(x.d,x.tm)} · ${e(x.m)}${x.by?' · '+e(x.by):''}</small></div><span class=r><bdi>${f(x.a)} ${CUR[x.c]}</bdi></span></div>`;
 function home(){const cc=S.set.base,t=today(),m=t.slice(0,7),pm=prevM(m),td=sumTx(x=>x.d===t),exp=sumTx(x=>x.d.startsWith(m)),pe=sumTx(x=>x.d.startsWith(pm)),me=owed('me'),i=owed('i'),a=exp[cc],b=pe[cc];
  const cp=b===0?(a?'لا مصروفات في الشهر السابق':'—'):`${a>=b?'أعلى':'أقل'} بنسبة ${f(Math.abs(a-b)/b*100)}% من الشهر السابق`;
- return `<img src="${e(BR.logo||'icon-192.png')}" alt="" style="width:96px;height:96px;object-fit:contain;display:block;margin:0 auto 8px"><h1 style="text-align:center">${e(BR.name)}</h1><h3 style="text-align:center">مرحباً ${e(localStorage.getItem('fn:'+ME.id)||WHO())}</h3>${balCard()}<div class="c hero"><small>مصروفات اليوم · ${fdate(t)}</small><h2 class=r>${fm(td)}</h2></div>
- <div class=gr><div class=c><small>مصروفات شهر ${mname(m)}</small><b class=r>${fm(exp)}</b></div><div class=c><small>الفرق عن الشهر الماضي</small><b>${dfm(sub(exp,pe))}</b></div>${HD()?'':`<div class=c><small>ديون مستحقة لي</small><b class=g>${fm(me)}</b></div><div class=c><small>ديون مستحقة عليّ</small><b class=r>${fm(i)}</b></div>`}</div>
-  
+ return `<h1>${e(BR.name)}</h1>${balCard()}<div class="c hero"><small>مصروفات اليوم · ${fdate(t)}</small><h2 class=r>${fm(td)}</h2></div>
+ <div class=gr><div class=c><small>مصروفات شهر ${mname(m)}</small><b class=r>${fm(exp)}</b></div><div class=c><small>الفرق عن الشهر الماضي</small><b>${dfm(sub(exp,pe))}</b></div><div class=c><small>ديون مستحقة لي</small><b class=g>${fm(me)}</b></div><div class=c><small>ديون مستحقة عليّ</small><b class=r>${fm(i)}</b></div></div>
+  <div class=qa style="grid-template-columns:1fr 1fr"><button data-a=exp>＋ مصروف</button><button data-a=dme>＋ دين لي</button><button data-a=di>＋ دين عليّ</button><button data-a=payq>تسجيل سداد</button></div>
  <div class=c><div class=row style="margin:0 0 6px;align-items:center"><button class=ib data-a=chp>›</button><h3 style="flex:1;text-align:center;margin:0">مصروفات الأشهر</h3><button class=ib data-a=chn ${CH.off?'':'disabled style="opacity:.35"'}>‹</button></div>${chart()}</div><div class=c><h3>آخر المصروفات</h3>${TX().sort(byT).slice(0,5).map(x=>txi(x,1)).join('')||'<small>ابدأ بإضافة أول مصروف</small>'}</div>`}
 let OP={y:null,m:null};
 const txs=()=>`<h1>المصروفات</h1><input id=sq data-q=F placeholder="بحث..." value="${e(F.q)}"><div id=lst style="margin-top:10px">${txl()}</div><button class="b p w" data-a=exp>＋ إضافة مصروف</button>`;
@@ -97,9 +112,9 @@ function reports(){const cc=S.set.base,[a,b]=rng(),inR=x=>x.d>=a&&x.d<=b,kl=R.g=
  <div class=c><h3>المصروفات حسب الفترة</h3><table>${Object.keys(gp).sort().reverse().map(k=>`<tr><td>${R.g==='d'?fdate(k):k}</td><td class=r>${f(gp[k])} ${CUR[cc]}</td></tr>`).join('')||'<tr><td>لا بيانات</td></tr>'}</table></div>
  
  <div class=row><button class=b style="flex:1" data-a=ex data-i=tx>تصدير المصروفات</button></div><small style="margin-top:6px">ملفات CSV تفتح مباشرة في Excel.</small>`}
-const V={h:home,t:txs,d:()=>HD()?home():debts(),v:savings,r:()=>reports()+`<div class=c style="margin-top:10px"><label>تقرير الشهر<input type=month id=pm value="${cm()}"></label><button class="b p w" data-a=pdf>تقرير PDF شهري</button></div>`,s:()=>settings()+famCard()},NAV=[['h','⌂','الرئيسية'],['t','≡','المصروفات'],['d','⇄','الديون'],['v','◆','الادخار'],['r','▥','التقارير'],['s','⚙','الإعدادات']];
+const V={h:home,t:txs,d:debts,v:savings,r:reports,s:settings},NAV=[['h','⌂','الرئيسية'],['t','≡','المصروفات'],['d','⇄','الديون'],['v','◆','الادخار'],['r','▥','التقارير'],['s','⚙','الإعدادات']];
 function userRender(){$('#app').innerHTML=V[T]();$('#nv').innerHTML=NAV.map(n=>`<button class="${T===n[0]?'on':''}" data-a=tab data-i=${n[0]}><i>${n[1]}</i>${n[2]}</button>`).join('')}
-function theme(){document.documentElement.dataset.t=S.set.light?'l':'';$('meta[name=theme-color]').content=S.set.light?'#e3f4ea':'#06231c'}
+function theme(){document.documentElement.dataset.t=S.set.light?'l':'';$('meta[name=theme-color]').content=S.set.light?'#f4f5f7':'#06231c'}
 /* ---------- export / backup ---------- */
 const csv=r=>'\ufeff'+r.map(x=>x.map(c=>{c=String(c??'');if(/^[=+@]/.test(c))c="'"+c;return `"${c.replace(/"/g,'""')}"`}).join(',')).join('\r\n');
 async function dl(name,text,mime){const b=new Blob([text],{type:mime}),fl=new File([b],name,{type:mime});
@@ -109,7 +124,7 @@ const EX={tx:()=>['expenses.csv',csv([['التاريخ','اليوم','الساع
  db:()=>['debts.csv',csv([['النوع','الشخص','الهاتف','المبلغ','العملة','تاريخ الدين','الساعة','المسدد','الباقي','الحالة','الوصف'],...S.debts.map(d=>[d.dir==='me'?'لي':'عليّ',d.p,d.ph,d.a,d.c,fd(d.d),ftm(d.tm),paid(d),rem(d),st(d)[0],d.desc])])],
  py:()=>['payments.csv',csv([['التاريخ','اليوم','الساعة','الشخص','النوع','المبلغ','العملة','طريقة الدفع','ملاحظات'],...S.pays.map(p=>{const d=S.debts.find(x=>x.id===p.did)||{};return[fd(p.d),dayN(p.d),ftm(p.tm),d.p,d.dir==='me'?'تحصيل':'سداد',p.a,d.c,p.m,p.n]})])]};
 async function restore(file){if(!file)return;try{const j=JSON.parse(await file.text());if(!Array.isArray(j.tx)||!Array.isArray(j.debts)||!Array.isArray(j.pays)||!j.set)throw 0;
- if(!confirm('سيتم استبدال كل البيانات الحالية ببيانات النسخة. متابعة؟'))return;S={...S,...j,set:{...S.set,...j.set}};S.tx=S.tx.filter(x=>x.t!=='inc');await save();theme();render();toast('تمت الاستعادة')}catch{toast('ملف النسخة غير صالح')}}
+ if(!confirm('سيتم استبدال كل البيانات الحالية ببيانات النسخة. متابعة؟'))return;S={...S,...j,set:{...S.set,...j.set}};S.tx=S.tx.filter(x=>x.t!=='inc');for(const[m,o]of Object.entries(S.bud||{}))for(const c in o)SETB.add(m+'|'+c);await save();theme();render();toast('تمت الاستعادة')}catch{toast('ملف النسخة غير صالح')}}
 const sha=async s=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)))].map(b=>b.toString(16).padStart(2,'0')).join('');
 const lock=()=>{if(SUP||!ME||!S.set.pin)return;$('#lk').classList.add('on');$('#pi').value='';setTimeout(()=>$('#pi').focus(),50)};
 /* ---------- actions ---------- */
@@ -167,8 +182,8 @@ const DEMO={
  async setProfile(u,ph){const x=dbo.users.find(y=>y.id===ME.id);if(dbo.users.some(y=>y!==x&&y.username===u))throw Error('اسم المستخدم مستخدم بالفعل');if(dbo.users.some(y=>y!==x&&y.phone===ph))throw Error('رقم الهاتف مسجل بالفعل');x.username=u;x.phone=ph;await dsv();return dpub(x)},
  async setPass(o,n){const x=dbo.users.find(y=>y.id===ME.id);if(await hp(x.salt,o)!==x.h)throw Error('كلمة المرور الحالية غير صحيحة');x.salt=uid();x.h=await hp(x.salt,n);await dsv()},
  async suggest(t,w){await dload();dbo=await DB('readonly',x=>x.get('db'))||dbo;dbo.sugs=dbo.sugs||[];dbo.sugs.unshift({id:uid(),at:Date.now(),username:ME.username,who:w||'',body:t});await dsv()},
- async load(){dbo=await DB('readonly',s=>s.get('db'))||dbo;return dbo.data[SUP?SUP.tid:ME.id]||null},
- async save(s){dbo=await DB('readonly',x=>x.get('db'))||dbo;const id=SUP?SUP.tid:ME.id;if(SUP){if(Date.now()>SUP.exp)throw Error('انتهت جلسة الدعم');diffS(dbo.data[id],s).forEach(c=>dbo.audit.unshift({at:Date.now(),actor:ME.username,target:SUP.name,action:c.op,detail:c.label}))}dbo.data[id]=JSON.parse(JSON.stringify(s));await dsv()},
+ async load(){dbo=await DB('readonly',s=>s.get('db'))||dbo;const id=SUP?SUP.tid:ME.id;REV=dbo.rev?.[id]||0;return dbo.data[id]||null},
+ async save(s){dbo=await DB('readonly',x=>x.get('db'))||dbo;const id=SUP?SUP.tid:ME.id;if((dbo.rev?.[id]||0)!==REV)throw CONFLICT();if(SUP){if(Date.now()>SUP.exp)throw Error('انتهت جلسة الدعم');diffS(dbo.data[id],s).forEach(c=>dbo.audit.unshift({at:Date.now(),actor:ME.username,target:SUP.name,action:c.op,detail:c.label}))}dbo.data[id]=JSON.parse(JSON.stringify(s));dbo.rev=dbo.rev||{};dbo.rev[id]=++REV;await dsv()},
  async adm(a,p={}){await dload();const U=dbo.users.filter(u=>u.role==='user'),tg=()=>{const u=U.find(x=>x.id===p.id);if(!u)throw Error('المستخدم غير موجود');return u},pb=u=>({id:u.id,username:u.username,phone:u.phone,status:u.status,plan:u.plan,created:u.created,last:u.last});let r={ok:1};
   switch(a){
   case'stats':{const d=864e5,n=Date.now();return{total:U.length,active:U.filter(u=>u.status==='active').length,sus:U.filter(u=>u.status!=='active').length,new7:U.filter(u=>n-u.created<7*d).length,recent:U.filter(u=>u.last&&n-u.last<d).length}}
@@ -201,8 +216,27 @@ const SUPA={
  suggest:(t,w)=>fn('suggest',{text:t,who:w}),
  setProfile:async(u,ph)=>{const r=await fn('update_profile',{username:u,phone:ph});localStorage.setItem('mp',JSON.stringify(r));return r},
  async setPass(o,n){const{error}=await SB().auth.signInWithPassword({email:em(ME.username),password:o});if(error)throw Error('كلمة المرور الحالية غير صحيحة');const r=await SB().auth.updateUser({password:n});if(r.error)throw Error(r.error.message)},
- async load(){if(SUP)return(await fn('sup_get',{sid:SUP.sid})).data;if(FAM&&FAM.member)return(await fn('fam_get',{})).data;const{data,error}=await SB().from('user_data').select('data').eq('user_id',ME.id).maybeSingle();if(error)throw error;return data?data.data:null},
- async save(s){if(SUP)return fn('sup_put',{sid:SUP.sid,data:s});if(FAM&&FAM.member)return fn('fam_put',{data:s});const{error}=await SB().from('user_data').upsert({user_id:ME.id,data:s,updated_at:new Date().toISOString()});if(error)throw error},
+ async load(){
+  if(SUP){const r=await fn('sup_get',{sid:SUP.sid});REV=r.rev;BLOB={data:r.data,rev:r.rev};ROWS=new Map(r.rows.map(x=>[x.id,x]));CUID=null;return compose()}
+  const uid=ME.id,one=(t,f)=>SB().from(t).select(f).eq('user_id',uid).maybeSingle().then(r=>{if(r.error)throw r.error;return r.data});
+  if(CUID!==uid){const c=await LC('readonly',s=>s.get('tx:'+uid)).catch(()=>null);CUID=uid;ROWS=new Map(c?.rows||[]);TXC=c?.cur||0;BLOB=null}
+  /* المصروفات: ننزّل الصفوف التي تغيرت فقط */
+  const head=(await one('entry_seq','seq'))?.seq||0;if(head<TXC){ROWS=new Map;TXC=0}
+  let got=false;while(TXC<head){const{data,error}=await SB().from('entries').select('id,data,rev,deleted,seq').eq('user_id',uid).gt('seq',TXC).order('seq').limit(1000);if(error)throw error;if(!data.length)break;for(const r of data){ROWS.set(r.id,r);TXC=r.seq}got=true}
+  if(got&&ME?.id===uid)await LC('readwrite',s=>s.put({cur:TXC,rows:[...ROWS]},'tx:'+uid)).catch(()=>{});
+  const h=await one('user_data','rev');if(!h)BLOB=null;else if(!BLOB||BLOB.rev!==h.rev)BLOB=await one('user_data','data,rev');
+  REV=BLOB?BLOB.rev:null;return compose()},
+ async save(s){
+  const{tx=[],...blob}=s,items=[],ids=new Set;
+  for(const x of tx){ids.add(x.id);const r=ROWS.get(x.id);if(!r||r.deleted||cj(r.data)!==cj(x))items.push({id:x.id,rev:r?r.rev:null,data:x,deleted:false})}
+  for(const r of ROWS.values())if(!r.deleted&&!ids.has(r.id))items.push({id:r.id,rev:r.rev,data:{},deleted:true});
+  const changed=!BLOB||cj(blob)!==cj(BLOB.data);
+  if(SUP){if(!items.length&&!changed)return;const r=await fn('sup_put',{sid:SUP.sid,data:blob,rev:REV,items});if(r.conflict)throw CONFLICT();REV=r.rev;return}
+  for(let i=0;i<items.length;i+=500){const{error}=await SB().rpc('apply_entries',{p_user:ME.id,p_items:items.slice(i,i+500)});if(error){if(error.code==='23505'||error.message==='conflict')throw CONFLICT();throw error}}
+  if(!changed)return;
+  const t=SB().from('user_data'),row={data:blob,updated_at:new Date().toISOString()};
+  const{data,error}=REV===null?await t.insert({user_id:ME.id,...row}).select('rev'):await t.update(row).eq('user_id',ME.id).eq('rev',REV).select('rev');
+  if(error){if(error.code==='23505')throw CONFLICT();throw error}if(!data.length)throw CONFLICT();REV=data[0].rev;BLOB={data:copy(blob),rev:REV}},
  async adm(a,p={}){if(a==='supstart'){const r=await fn('adm_supstart',p);return{sid:r.sid,tid:p.id,name:r.username,exp:Date.parse(r.exp)}}return fn('adm_'+a,p)}
 };
 const API=PROD?SUPA:DEMO;
@@ -210,15 +244,14 @@ const API=PROD?SUPA:DEMO;
 async function authSubmit(ev){ev.preventDefault();const f=Object.fromEntries(new FormData(ev.target)),er=$('#ae'),b=ev.target.querySelector('button.p'),m=AU.m;if(b.disabled)return;er.textContent='';b.disabled=true;
  try{
   if(m==='in'){const u=(f.u||'').trim().toLowerCase();if(!u||!f.p)throw Error('أدخل اسم المستخدم وكلمة المرور');ME=await API.signIn(u,f.p)}
-  else if(m==='up'){const u=(f.u||'').trim().toLowerCase(),ph=norm(f.ph);const nm=['n1','n2','n3'].map(k=>(f[k]||'').trim());if(nm.some(x=>!x))throw Error('اكتب الاسم الأول والأوسط والأخير');if(!vU(u))throw Error('اسم المستخدم 3 إلى 20 حرفًا إنجليزيًا أو أرقامًا أو _ . -');if(!ph)throw Error('رقم الهاتف غير صحيح');if(!vP(f.p))throw Error('كلمة المرور 8 أحرف على الأقل وتحتوي حروفًا وأرقامًا');if(f.p!==f.p2)throw Error('كلمتا المرور غير متطابقتين');ME=await API.signUp(u,f.p,ph);localStorage.setItem('fn:'+ME.id,nm[0]);localStorage.setItem('who',nm[0]);try{await SB().auth.updateUser({data:{first_name:nm[0],middle_name:nm[1],last_name:nm[2]}})}catch{}}
+  else if(m==='up'){const u=(f.u||'').trim().toLowerCase(),ph=norm(f.ph);if(!vU(u))throw Error('اسم المستخدم 3 إلى 20 حرفًا إنجليزيًا أو أرقامًا أو _ . -');if(!ph)throw Error('رقم الهاتف غير صحيح');if(!vP(f.p))throw Error('كلمة المرور 8 أحرف على الأقل وتحتوي حروفًا وأرقامًا');if(f.p!==f.p2)throw Error('كلمتا المرور غير متطابقتين');ME=await API.signUp(u,f.p,ph)}
   else if(m==='fp'){const ph=norm(f.ph);if(!ph)throw Error('رقم الهاتف غير صحيح');await API.otpSend(ph);AU.ph=ph;AU.m='fp2';toast('إن كان الرقم مسجلًا فسيصلك رمز التحقق');return authRender()}
   else{if(!vP(f.p))throw Error('كلمة المرور 8 أحرف على الأقل وتحتوي حروفًا وأرقامًا');ME=await API.otpVerify(AU.ph,(f.c||'').trim(),f.p)}
   AU.m='in';await enter()
  }catch(x){er.textContent=x.message||'حدث خطأ';b.disabled=false}}
 /* ---------- حساب المستخدم ---------- */
 const acctCard=()=>SUP?'<div class=c><small>وضع الدعم: بيانات الحساب غير قابلة للتعديل</small></div>':`<div class=c><h3>الحساب</h3><div class=it style="gap:12px"><div style="display:flex;align-items:center;gap:12px">${uav(ME.username)}<small>الصورة الشخصية</small></div><div style="display:flex;gap:6px"><button class=b data-a=ph>تغيير</button>${S.set.photo?'<button class="b d" data-a=phx>إزالة</button>':''}</div></div><input type=file id=phf accept="image/*" hidden><div class=it><small>اسم المستخدم</small><b>${e(ME.username)}</b></div><div class=it><small>رقم الهاتف</small><b><bdi>${e(ME.phone||'—')}</bdi></b></div><div class=row><button class=b style="flex:1" data-a=prof>تعديل البيانات</button><button class=b style="flex:1" data-a=cpw>تغيير كلمة المرور</button></div><button class="b w d" data-a=logout>تسجيل الخروج</button></div>`;
-async function enter(){try{await famInit();try{const n=(await SB().auth.getSession()).data.session.user.user_metadata.first_name;if(n)localStorage.setItem('fn:'+ME.id,n)}catch{}
-if(ME.role==='admin'&&!SUP){S=DEF();LOADED=false;theme();return render()}
+async function enter(){try{if(ME.role==='admin'&&!SUP){S=DEF();LOADED=false;theme();return render()}
  await load();if(PROD&&!SUP&&LOADED&&!(S.tx.length||S.debts.length||S.pays.length))await legacy();T='h';theme();render();lock();needWho()}
  catch(x){$('#nv').style.display='none';$('#app').innerHTML=`<div class=c style="margin-top:40px"><h3>تعذر تحميل بياناتك</h3><small>${e(x.message||'')}</small><button class="b p w" data-a=retry>إعادة المحاولة</button><button class="b w" data-a=logout>تسجيل الخروج</button></div>`}}
 async function legacy(){try{const v=await IDB('fin')('readonly',s=>s.get('s'));if(v&&((v.tx||[]).length||(v.debts||[]).length)&&confirm('وجدنا بيانات مالية محفوظة على هذا الجهاز من النسخة السابقة. هل تريد استيرادها إلى حسابك؟')){S={...S,...v,set:{...S.set,...v.set}};S.tx=S.tx.filter(x=>x.t!=='inc');await save()}}catch{}}
@@ -231,7 +264,7 @@ async function ulist(){const q=AV.q.trim(),l=await API.adm('users',{q,qn:norm(q)
 const ADM={
  async st(){const s=await API.adm('stats');return `<div class=gr>${[['إجمالي المستخدمين',s.total],['الحسابات النشطة',s.active],['الحسابات الموقوفة',s.sus],['تسجيلات جديدة (7 أيام)',s.new7],['سجّلوا دخولهم (24 ساعة)',s.recent]].map(x=>`<div class=c><small>${x[0]}</small><b style="font-size:22px">${x[1]}</b></div>`).join('')}</div>`},
  async us(){return `<input data-aq placeholder="بحث باسم المستخدم أو رقم الهاتف..." value="${e(AV.q)}"><div id=ul style="margin-top:10px">${await ulist()}</div>`},
- async nt(){return feed(await API.adm('notif'),x=>`<b>${e(x.name||'بدون اسم')}</b> <small style="display:inline">اسم المستخدم: <bdi>${e(x.username)}</bdi> · <bdi>${e(x.phone||'')}</bdi></small>`,x=>`نوع الجوال: ${e(x.type||'')} · ${e(x.os||'')} · ${e(x.br||'')} · IP: <bdi>${e(x.ip||'—')}</bdi>`,'لا توجد إشعارات دخول')},
+ async nt(){return feed(await API.adm('notif'),x=>`<b>${e(x.username)}</b> <small style="display:inline"><bdi>${e(x.phone||'')}</bdi></small>`,x=>`${e(x.type||'')} · ${e(x.os||'')} · ${e(x.br||'')} · IP: <bdi>${e(x.ip||'—')}</bdi>`,'لا توجد إشعارات دخول')},
  async fl(){const l=await API.adm('fails'),now=Date.now(),c={};l.forEach(x=>{if(now-x.at<36e5)c[x.username]=(c[x.username]||0)+1});const sus=Object.entries(c).filter(([k,v])=>v>=5);
   return(sus.length?`<div class=c style="border-color:var(--r)"><b class=r>تنبيه أمني</b><small>محاولات دخول فاشلة متكررة خلال ساعة: ${sus.map(([k,v])=>e(k)+' ('+v+')').join('، ')}</small></div>`:'')+feed(l,x=>`<b>${e(x.username||'—')}</b> <span class=r>${e(x.why||'')}</span>`,x=>`${e(x.type||'')} · ${e(x.os||'')} · ${e(x.br||'')} · IP: <bdi>${e(x.ip||'—')}</bdi>`,'لا توجد محاولات فاشلة')},
  async au(){return feed(await API.adm('audit'),x=>`<b>${e(x.actor)}</b> · ${e(x.action)}${x.target?' · '+e(x.target):''}`,x=>e(x.detail||''),'السجل فارغ')},
@@ -253,7 +286,7 @@ Object.assign(A,{
  am:d=>{AU.m=d.i;authRender()},retry:()=>enter(),at:d=>{AV.t=d.i;admRender()},
  prof(){form('تعديل بيانات الحساب',[{k:'u',l:'اسم المستخدم'},{k:'ph',l:'رقم الهاتف',t:'tel'}],{u:ME.username,ph:ME.phone},async d=>{const u=d.u.trim().toLowerCase(),ph=norm(d.ph);if(!vU(u))return'اسم المستخدم غير صالح';if(!ph)return'رقم الهاتف غير صحيح';try{ME=await API.setProfile(u,ph)}catch(x){return x.message}})},
  cpw(){form('تغيير كلمة المرور',[{k:'o',l:'كلمة المرور الحالية',t:'password'},{k:'n',l:'كلمة المرور الجديدة (8 أحرف على الأقل)',t:'password'},{k:'n2',l:'تأكيد كلمة المرور الجديدة',t:'password'}],{},async d=>{if(!vP(d.n))return'كلمة المرور 8 أحرف على الأقل وتحتوي حروفًا وأرقامًا';if(d.n!==d.n2)return'كلمتا المرور غير متطابقتين';try{await API.setPass(d.o,d.n)}catch(x){return x.message}})},
- async logout(){if(!await askOut())return;try{await API.out()}catch{}LC('readwrite',s=>s.delete(CK())).catch(()=>{});ME=null;SUP=null;localStorage.removeItem('sup');endUi();T='h';AU.m='in';try{BR=await API.brand()}catch{}render()},
+ async logout(){if(!confirm('تسجيل الخروج؟'))return;try{await API.out()}catch{}LC('readwrite',s=>s.delete(CK())).catch(()=>{});if(CUID){const k='tx:'+CUID;LC('readwrite',s=>s.delete(k)).catch(()=>{})}CUID=null;ROWS=new Map;TXC=0;BLOB=null;ME=null;SUP=null;localStorage.removeItem('sup');endUi();T='h';AU.m='in';try{BR=await API.brand()}catch{}render()},
  async astat(d){const s=d.s==='active'?'suspended':'active';if(!confirm(s==='suspended'?'إيقاف هذا الحساب؟':'إعادة تفعيل هذا الحساب؟'))return;try{await API.adm('status',{id:d.i,status:s});toast('تم');admBody()}catch(x){toast(x.message)}},
  async adel(d){if(!confirm('حذف الحساب '+d.n+' نهائيًا مع كل بياناته؟ لا يمكن التراجع.')||!confirm('تأكيد أخير: حذف '+d.n+'؟'))return;try{await API.adm('del',{id:d.i});toast('تم الحذف');admBody()}catch(x){toast(x.message)}},
  async aedit(d){try{const u=(await API.adm('users',{q:d.n,qn:''})).find(x=>x.id===d.i),g=await API.adm('getset');form('تعديل حساب '+e(d.n),[{k:'u',l:'اسم المستخدم'},{k:'ph',l:'رقم الهاتف',t:'tel'},{k:'pl',l:'الباقة',t:'sel',o:g.plans.map(p=>[p.id,p.name])}],{u:u.username,ph:u.phone,pl:u.plan},async x=>{const un=x.u.trim().toLowerCase(),ph=norm(x.ph);if(!vU(un))return'اسم المستخدم غير صالح';if(!ph)return'رقم الهاتف غير صحيح';try{await API.adm('edit',{id:d.i,username:un,phone:ph,plan:x.pl})}catch(y){return y.message}})}catch(x){toast(x.message)}},
@@ -275,13 +308,13 @@ function chrome(){const tb=$('#tb'),dw=$('#dw'),B=document.body;
   items=adm?[['st','bars','الإحصائيات'],['us','user','المستخدمون'],['nt','bell','الإشعارات'],['fl','lock','دخول فاشل'],['sg','bulb','الاقتراحات'],['au','list','سجل التدقيق'],['gs','gear','الإعدادات']]:NAV.map(n=>[n[0],{h:'home',t:'list',d:'swap',v:'save',r:'bars',s:'gear'}[n[0]],n[2]]);
  B.classList.add('tbv');tb.style.display='flex';dw.style.display='flex';
  tb.innerHTML=`<button class=ib data-a=menu>${ico('menu')}</button><b>${e(BR.name)}</b>${uav(nm)}`;
- dw.innerHTML=`<div class=dbrand><img class=logo style="margin:0" alt="" src="${e(BR.logo||'icon-192.png')}"><div><b>${e(BR.name)}</b><small>${adm?'لوحة المدير':'إدارة المصروفات والديون'}</small></div></div>${items.filter(i=>!(HD()&&i[0]==='d')).map(i=>(!adm&&lab[i[0]]?`<div class=ml>${lab[i[0]]}</div>`:'')+`<button class="mi ${cur===i[0]?'on':''}" data-a=dnav data-i=${i[0]}>${ico(i[1])}<span>${i[2]}</span></button>`).join('')}<div class=df>${uav(nm)}<div style="flex:1"><b>${e(nm)}</b><small>${adm?'المدير':SUP?'وضع الدعم':'المستخدم'}</small></div><button class=ib data-a=dlock>${ico('lock')}</button><button class=ib data-a=logout>${ico('out')}</button></div>`}
+ dw.innerHTML=`<div class=dbrand>${BR.logo?`<img class=logo style="margin:0" src="${e(BR.logo)}">`:av(BR.name)}<div><b>${e(BR.name)}</b><small>${adm?'لوحة المدير':'إدارة المصروفات والديون'}</small></div></div>${items.map(i=>(!adm&&lab[i[0]]?`<div class=ml>${lab[i[0]]}</div>`:'')+`<button class="mi ${cur===i[0]?'on':''}" data-a=dnav data-i=${i[0]}>${ico(i[1])}<span>${i[2]}</span></button>`).join('')}<div class=df>${uav(nm)}<div style="flex:1"><b>${e(nm)}</b><small>${adm?'المدير':SUP?'وضع الدعم':'المستخدم'}</small></div><button class=ib data-a=dlock>${ico('lock')}</button><button class=ib data-a=logout>${ico('out')}</button></div>`}
 function render(){render0();chrome()}
 const fld=(l,n,t,ic,x='')=>`<label>${l}<div class=fi><input name=${n} ${t==='password'?`id=pw_${n} `:''}type=${t} ${x}>${ico(ic)}${t==='password'?`<button type=button class=ey data-a=eye data-i=pw_${n}>${ico('eye')}</button>`:''}</div></label>`;
 function authRender(){$('#nv').style.display='none';document.title=BR.name;const m=AU.m,T0={in:['بوابة المستخدمين','تسجيل الدخول','أدخل اسم المستخدم وكلمة المرور.'],up:['حساب جديد','إنشاء حساب','أنشئ حسابك لتبدأ بتنظيم مصروفاتك وديونك.'],fp:['استعادة الحساب','نسيت كلمة المرور','أدخل رقم هاتفك المسجل وسنرسل لك رمز تحقق.'],fp2:['التحقق','رمز التحقق','أدخل الرمز المرسل إلى '+AU.ph+' وكلمة المرور الجديدة.']}[m];
- $('#app').innerHTML=`<div class=auth><div class=ac><div class=ah style="text-align:center"><img class=logo style="width:110px;height:110px;margin:0 auto 10px" alt="" src="${e(BR.logo||'icon-192.png')}"><h1>${e(BR.name)}</h1><small>إدارة المصروفات والديون</small></div><div class=ab><div class=k>${T0[0]}</div><h3>مرحباً</h3><h2>${T0[1]}</h2><p>${T0[2]}</p><form id=af>${
+ $('#app').innerHTML=`<div class=auth><div class=ac><div class=ah>${BR.logo?`<img class=logo style="margin:0 0 8px" src="${e(BR.logo)}">`:''}<h1>${e(BR.name)}</h1><small>إدارة المصروفات والديون</small></div><div class=ab><div class=k>${T0[0]}</div><h2>${T0[1]}</h2><p>${T0[2]}</p><form id=af>${
   m==='in'?fld('اسم المستخدم','u','text','user','autocomplete=username autocapitalize=off')+fld('كلمة المرور','p','password','lock','autocomplete=current-password')
- :m==='up'?fld('الاسم الأول','n1','text','user','required maxlength=30')+fld('الاسم الأوسط','n2','text','user','required maxlength=30')+fld('الاسم الأخير','n3','text','user','required maxlength=30')+fld('اسم المستخدم (حروف إنجليزية وأرقام)','u','text','user','autocomplete=username autocapitalize=off')+fld('رقم الهاتف (لاستعادة كلمة المرور)','ph','tel','phone','inputmode=tel placeholder=01xxxxxxxxx')+fld('كلمة المرور (8 أحرف على الأقل)','p','password','lock','autocomplete=new-password')+fld('تأكيد كلمة المرور','p2','password','lock','autocomplete=new-password')
+ :m==='up'?fld('اسم المستخدم (حروف إنجليزية وأرقام)','u','text','user','autocomplete=username autocapitalize=off')+fld('رقم الهاتف (لاستعادة كلمة المرور)','ph','tel','phone','inputmode=tel placeholder=01xxxxxxxxx')+fld('كلمة المرور (8 أحرف على الأقل)','p','password','lock','autocomplete=new-password')+fld('تأكيد كلمة المرور','p2','password','lock','autocomplete=new-password')
  :m==='fp'?fld('رقم الهاتف المسجل','ph','tel','phone','inputmode=tel')
  :fld('رمز التحقق','c','text','lock','inputmode=numeric autocomplete=one-time-code')+fld('كلمة المرور الجديدة (8 أحرف على الأقل)','p','password','lock','autocomplete=new-password')}<p class=er id=ae></p><button class="b p w">${{in:'دخول آمن',up:'إنشاء حساب',fp:'إرسال الرمز',fp2:'تغيير كلمة المرور'}[m]}${m==='in'?ico('in'):''}</button></form>
  <div class=row style="justify-content:center;flex-wrap:wrap">${m==='in'?`${BR.reg?'<button class=b data-a=am data-i=up>حساب جديد</button>':''}<button class=b data-a=am data-i=fp>نسيت كلمة المرور؟</button>`:'<button class=b data-a=am data-i=in>رجوع لتسجيل الدخول</button>'}</div></div></div></div>`;
@@ -365,12 +398,16 @@ function mergeS(base,mine,theirs){const out=JSON.parse(JSON.stringify(theirs));
  for(const k of['tx','debts','pays','goals','sv']){const B=new Map((base[k]||[]).map(x=>[x.id,x])),M=new Map((mine[k]||[]).map(x=>[x.id,x])),T=new Map((out[k]||[]).map(x=>[x.id,x]));
   for(const[id,x]of M){const b=B.get(id);if(!b||JSON.stringify(b)!==JSON.stringify(x))T.set(id,x)}
   for(const id of B.keys())if(!M.has(id))T.delete(id);out[k]=[...T.values()]}
- out.bud=JSON.parse(JSON.stringify(theirs.bud||{}));for(const m of new Set([...Object.keys(mine.bud||{}),...Object.keys(base.bud||{})]))for(const c of['EGP','SAR']){const a=(mine.bud||{})[m]?.[c],b0=(base.bud||{})[m]?.[c];if(a!==b0&&a!==undefined){out.bud[m]=out.bud[m]||{};out.bud[m][c]=a}}
+ /* الميزانية: الإضافة والخصم يُجمعان كفرق، و«الضبط» يحل محل القيمة */
+ out.bud=JSON.parse(JSON.stringify(theirs.bud||{}));
+ for(const m of new Set([...Object.keys(mine.bud||{}),...Object.keys(base.bud||{})]))for(const c of['EGP','SAR']){const a=(mine.bud||{})[m]?.[c],b0=(base.bud||{})[m]?.[c];
+  if(a===undefined){if(b0!==undefined&&out.bud[m])delete out.bud[m][c];continue}
+  const set=SETB.has(m+'|'+c);if(a===b0&&!set)continue;
+  out.bud[m]=out.bud[m]||{};out.bud[m][c]=set?a:round(B(m,c,0,theirs)+a-B(m,c,0,base))}
  out.set={...(theirs.set||{})};for(const k in mine.set)if(JSON.stringify(mine.set[k])!==JSON.stringify((base.set||{})[k]))out.set[k]=mine.set[k];
  out.cats=mine.cats;return out}
 async function sync(){if(busy||!ME||!LOADED||(ME.role==='admin'&&!SUP)||$('#m').classList.contains('on')||document.getElementById('ob'))return;busy=true;
- if(!SUP&&await getP()){if(navigator.onLine){await save();render()}busy=false;return}
- try{const v=await API.load();if(v&&cj(v)!==SRV){S={...DEF(),...v,set:{...DEF().set,...v.set}};S.tx=(S.tx||[]).filter(x=>x.t!=='inc');BASE=JSON.parse(JSON.stringify(S));SRV=cj(v);render()}}catch{}busy=false}
+ try{await queue(async()=>{if(cj(S)!==cj(BASE))return push();const id=CK(),v=await API.load();if(!v||!ME||CK()!==id||cj(S)!==cj(BASE))return;const th=toDoc(v);if(cj(th)!==SRV){S=th;BASE=copy(th);SRV=cj(th);render()}})}catch{}busy=false}
 setInterval(()=>{if(!document.hidden)sync()},30000);
 /* ---- شاشة أول تشغيل ---- */
 const ONB=[['home','أهلًا بك في أموالي','تطبيق بسيط يجمع مصروفاتك وديونك ومدخراتك في مكان واحد، بالعربية وبدون تعقيد.'],
@@ -451,47 +488,18 @@ function spOff(){const s=document.getElementById('sp');if(!s)return;setTimeout((
 setTimeout(spOff,6000);
 /* ===== ميزانية الشهر (المبلغ اللي معي) + سجل الديون المستقل ===== */
 const cm=()=>today().slice(0,7);
-const spent=(m,c)=>round(S.tx.filter(x=>x.c===c&&x.d.startsWith(m)).reduce((s,x)=>s+x.a,0));
+const spent=(m,c,o=S)=>round(o.tx.filter(x=>x.c===c&&x.d.startsWith(m)).reduce((s,x)=>s+x.a,0));
 /* المبلغ المتاح للشهر m: المضبوط لهذا الشهر، وإلا يُرحَّل ما تبقى من الشهر السابق */
-function B(m,c,dep=0){const b=S.bud&&S.bud[m]&&S.bud[m][c];if(b!==undefined&&b!==null)return b;if(dep>36)return 0;return round(B(prevM(m),c,dep+1)-spent(prevM(m),c))}
+function B(m,c,dep=0,o=S){const b=o.bud&&o.bud[m]&&o.bud[m][c];if(b!==undefined&&b!==null)return b;if(dep>36)return 0;return round(B(prevM(m),c,dep+1,o)-spent(prevM(m),c,o))}
 function adjBud(m,c,delta){S.bud=S.bud||{};S.bud[m]=S.bud[m]||{};S.bud[m][c]=round(B(m,c)+delta)}
-function migBal(){if(S.bal){const m=cm();if(!Object.keys(S.bud||{}).length)for(const c of['EGP','SAR'])if(S.bal[c]){S.bud=S.bud||{};S.bud[m]=S.bud[m]||{};S.bud[m][c]=round(S.bal[c]+spent(m,c))}delete S.bal}}
+function migBal(o){if(o.bal){const m=cm();if(!Object.keys(o.bud||{}).length)for(const c of['EGP','SAR'])if(o.bal[c]){o.bud=o.bud||{};o.bud[m]=o.bud[m]||{};o.bud[m][c]=round(o.bal[c]+spent(m,c,o))}delete o.bal}}
 const balCard=()=>{const c=S.set.base,m=cm(),has=Object.values(S.bud||{}).some(o=>o&&o[c]!==undefined),sp=spent(m,c),b=B(m,c),r=round(b-sp),pct=b>0?Math.max(0,Math.min(100,r/b*100)):0,low=r<=0,k=low?'r':pct<=25?'o':'g',hid=S.set.hide,mk=v=>hid?'<bdi>••••••</bdi>':`<bdi>${f(v)} ${CUR[c]}</bdi>`;
  return`<div class=c style="text-align:center"><div class=row style="margin:0;justify-content:space-between;align-items:center"><button class=ib data-a=bh>${ico(hid?'eyeoff':'eye')}</button><b style="font-size:15px">مصروف ${mlab(m)} ${m.slice(0,4)}</b><button class=ib data-a=bal>${ico('plus')}</button></div>
  ${has?`<h2 class=${low?'r':''} style="font-size:30px;line-height:1.4;margin-top:6px">${mk(r)}</h2><small style="margin:0">المتبقي من المبلغ الذي معي</small><div class=bar style="height:10px;margin-top:10px"><i style="width:${low?100:pct}%;background:var(--${k})"></i></div><small style="margin-top:6px">${hid?'':`المصروف ${f(sp)} من ${f(b)} ${CUR[c]}`}${low?` <b class=r>· انتهى المبلغ</b>`:''}</small>`:'<small style="margin-top:10px">حدّد المبلغ الذي معك لهذا الشهر بزر +، وتُخصم المصروفات منه تلقائيًا.</small>'}</div>`};
-function balForm(){form('المبلغ الذي معي هذا الشهر',[{k:'op',l:'العملية',t:'sel',o:[['add','إضافة مبلغ إلى ما معي'],['set','ضبط ما معي بهذا المبلغ']]},{k:'a',l:'المبلغ (تُخصم مصروفات هذا الشهر منه تلقائيًا)',t:'number'}],{op:'add'},d=>{const a=+d.a,m=cm(),c=S.set.base;if(!isFinite(a)||a<0||a>=1e12)return'أدخل مبلغًا صحيحًا';if(d.op==='add'&&!a)return'أدخل مبلغًا أكبر من صفر';if(d.op==='add')adjBud(m,c,a);else{S.bud=S.bud||{};S.bud[m]=S.bud[m]||{};S.bud[m][c]=round(a)}})}
+function balForm(){form('المبلغ الذي معي هذا الشهر',[{k:'op',l:'العملية',t:'sel',o:[['add','إضافة مبلغ إلى ما معي'],['set','ضبط ما معي بهذا المبلغ']]},{k:'a',l:'المبلغ (تُخصم مصروفات هذا الشهر منه تلقائيًا)',t:'number'}],{op:'add'},d=>{const a=+d.a,m=cm(),c=S.set.base;if(!isFinite(a)||a<0||a>=1e12)return'أدخل مبلغًا صحيحًا';if(d.op==='add'&&!a)return'أدخل مبلغًا أكبر من صفر';if(d.op==='add')adjBud(m,c,a);else{S.bud=S.bud||{};S.bud[m]=S.bud[m]||{};S.bud[m][c]=round(a);SETB.add(m+'|'+c)}})}
 /* سجل السداد والتحصيل داخل قسم الديون (مستقل تمامًا عن المصروفات) */
 const debtLog=()=>{const ids=new Set(DBT().map(d=>d.id)),l=S.pays.filter(p=>ids.has(p.did)).sort(byT).slice(0,15);return`<div class=c><h3>آخر عمليات السداد والتحصيل</h3>${l.map(p=>{const d=S.debts.find(x=>x.id===p.did);return`<div class=it><div><b>${e(d.p)}</b><small>${d.dir==='me'?'تحصيل':'سداد'} · ${fdt(p.d,p.tm)}${p.by?' · '+e(p.by):''}</small></div><b class=${d.dir==='me'?'g':'r'}>${f(p.a)} ${CUR[d.c]}</b></div>`}).join('')||'<small>لا توجد عمليات بعد</small>'}</div><div class=row><button class=b style="flex:1" data-a=ex data-i=db>تصدير الديون</button><button class=b style="flex:1" data-a=ex data-i=py>تصدير السداد</button></div>`};
 setInterval(chk,3e5);
-function monthPdf(){const m=$('#pm').value||cm(),tx=S.tx.filter(x=>x.d.startsWith(m)).sort((a,b)=>a.d.localeCompare(b.d)),
- tb=(h,r)=>`<table><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr>${r.map(l=>`<tr>${l.map(x=>`<td>${e(x??'')}</td>`).join('')}</tr>`).join('')}</table>`,tot={},cat={};
- for(const x of tx){tot[x.c]=round((tot[x.c]||0)+x.a);const k=(x.cat||'غير محدد')+'|'+x.c;cat[k]=round((cat[k]||0)+x.a)}
- let p=document.getElementById('pr');if(!p){p=document.createElement('div');p.id='pr';document.body.appendChild(p)}
- p.innerHTML=`<h1>أموالي: تقرير شهر ${e(m)}</h1><h3>الإجمالي: ${Object.entries(tot).map(([c,v])=>`${f(v)} ${CUR[c]}`).join(' ، ')||'لا توجد مصروفات'}</h3><h3>حسب التصنيف</h3>${tb(['التصنيف','المبلغ'],Object.entries(cat).map(([k,v])=>{const[n,c]=k.split('|');return[n,f(v)+' '+CUR[c]]}))}<h3>المصروفات</h3>${tb(['التاريخ','التصنيف','الوصف','المبلغ'],tx.map(x=>[x.d.slice(0,10),x.cat,x.desc,f(x.a)+' '+CUR[x.c]]))}${HD()?'':'<h3>الديون المفتوحة حتى اليوم</h3>'+tb(['النوع','الاسم','المتبقي'],S.debts.filter(d=>rem(d)>0).map(d=>[d.dir==='me'?'لي':'عليّ',d.p,f(rem(d))+' '+CUR[d.c]]))}`;
- window.print()}
-A.pdf=monthPdf;addEventListener('online',()=>sync());
-const askOut=()=>new Promise(res=>{const o=document.createElement('div');o.style.cssText='position:fixed;inset:0;z-index:95;background:#000a;display:flex;align-items:center;justify-content:center;padding:24px';
- o.innerHTML='<div class="c sh" style="width:100%;max-width:320px"><button class="b w d">تسجيل خروج</button><button class="b w">إلغاء</button></div>';
- const[y,n]=o.querySelectorAll('button'),done=v=>{o.remove();res(v)};y.onclick=()=>done(true);n.onclick=()=>done(false);document.body.appendChild(o)});
-/* تحديث تلقائي: إذا تغيّرت ملفات الموقع يعاد تحميل التطبيق */
-let VER=null;async function checkVer(){try{const t=(await Promise.all(['index.html','app.js','config.js'].map(u=>fetch(u,{cache:'no-store'}).then(r=>{if(!r.ok)throw 0;return r.text()})))).join('');
- if(VER===null)VER=t;else if(t!==VER&&!$('#m').classList.contains('on'))location.reload()}catch{}}
-checkVer();setInterval(checkVer,3e5);document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkVer()});
-let FAM=null;const HD=()=>!!(!SUP&&FAM&&FAM.member&&FAM.hide);
-async function famInit(){FAM=null;if(!(window.CFG||{}).url||!ME||ME.role==='admin'||SUP)return;const k='fam:'+ME.id,old=JSON.parse(localStorage.getItem(k)||'null');
- try{FAM=await fn('fam_status',{})}catch{FAM=old;return}
- const sig=x=>x&&x.member?x.owner+x.hide:'';if(sig(old)!==sig(FAM))for(const key of[CK(),String(CK())+':p'])await LC('readwrite',s=>s.delete(key)).catch(()=>{});
- localStorage.setItem(k,JSON.stringify(FAM))}
-function famCard(){if(!FAM||SUP)return'';const F=FAM,w=t=>`<div class=c style="margin-top:10px"><h3>الأسرة</h3>${t}</div>`;
- if(F.member)return w(`<p>أنت مستخدم إضافي مع <b>${e(F.ownerName)}</b></p><button class="b w d" data-a=famleave>الخروج من الأسرة</button>`);
- return w(`<p>أنت المستخدم الأساسي</p>${F.code?`<p>رمز الدعوة: <b><bdi>${e(F.code)}</bdi></b></p>
- <button class="b w" data-a=famhide>${F.hide?'الديون مخفية عن الإضافيين ✓ (اضغط للإظهار)':'الديون ظاهرة للإضافيين (اضغط للإخفاء)'}</button>`:''}
- <button class="b p w" data-a=famcode>${F.code?'تغيير رمز الدعوة':'إنشاء رمز دعوة'}</button>
- ${F.members.map(m=>`<div class=it><b>${e(m.name)}</b><button class="b d" data-a=famrm data-i="${e(m.id)}">إزالة</button></div>`).join('')}
- ${F.members.length?'':'<label>عندك رمز دعوة؟<input id=fjc maxlength=10></label><button class="b w" data-a=famjoin>انضمام إلى أسرة</button>'}`)}
-const famDo=async(a,b,reload)=>{try{await fn(a,b||{});if(reload)return location.reload();FAM=await fn('fam_status',{});render()}catch(x){toast(x.message)}};
-Object.assign(A,{famcode:()=>famDo('fam_code'),famhide:()=>famDo('fam_hide',{hide:!FAM.hide}),famrm:d=>famDo('fam_remove',{id:d.i}),
- famjoin:()=>famDo('fam_join',{code:$('#fjc').value},true),famleave:()=>famDo('fam_leave',{},true)});
 async function boot(){navigator.storage?.persist?.();try{ME=await API.init();BR=await API.brand()}catch(x){toast('تعذر الاتصال بالخادم')}
  if(SUP&&(!ME||ME.role!=='admin'||Date.now()>SUP.exp)){SUP=null;localStorage.removeItem('sup')}
  if(ME)await enter();else render();showOnb();spOff();chk()}
