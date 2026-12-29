@@ -3,12 +3,12 @@
 <meta name="referrer" content="no-referrer">
 
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>أموالي</title>
+<title>أمورك طيبة</title>
 <meta name="theme-color" content="#042f3a">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="أموالي">
+<meta name="apple-mobile-web-app-title" content="أمورك طيبة">
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#f4f5f7;--c:#fff;--t:#1b1f24;--m:#6b7480;--b:#e5e7eb;--g:#16a34a;--r:#dc2626;--p:#0f6b4a;--o:#d97706}
@@ -131,9 +131,15 @@ body::before{content:"";position:fixed;top:0;left:0;right:0;height:100vh;height:
 html .b.p,html button.p{background:var(--p)!important;color:var(--pt)!important}
 html #nv button.on{color:var(--p)!important}
 #sp .tile{fill:var(--p)}#sp path{stroke:var(--p)}#sp .ltr{fill:var(--pt)}
-</style></head><body>
-<div id="sp" aria-hidden="true"><svg viewBox="0 0 512 512"><rect x='96' y='160' width='320' height='230' rx='50' fill='#2dd4bf'/><path d='M140 160L330 90q30-8 36 24l8 46' fill='none' stroke='#ecfeff' stroke-width='22'/><rect x='300' y='235' width='140' height='80' rx='40' fill='#042f3a'/><circle cx='345' cy='275' r='18' fill='#2dd4bf'/></svg><b>أموالي</b></div><div id="app"></div><div id="m"></div><div id="ts"></div><div id="sb"></div><header id="tb"></header><div id="ov" data-a="menu"></div><aside id="dw"></aside>
-<div id="lk"><form class="sh"><h3>أموالي</h3><small>أدخل رمز PIN</small><input id="pi" type="password" inputmode="numeric" autocomplete="off" style="text-align:center;font-size:22px"><p class="er" id="pe"></p><button class="b p w">فتح</button></form></div>
+/* تحديث الصفحة: شريط تحميل بدل الشعار */
+html.re #sp{background:none;justify-content:flex-start;pointer-events:none}
+html.re #sp>*{display:none}
+html.re #sp::before{content:"";width:100%;height:3px;margin-top:env(safe-area-inset-top,0px);background:var(--p);transform-origin:right;animation:ld 1.2s ease-out forwards}
+@keyframes ld{from{transform:scaleX(.05)}to{transform:scaleX(.95)}}
+</style><script src="boot.js"></script>
+</head><body>
+<div id="sp" aria-hidden="true"><img src="icon-512.png" alt="" width="150" height="150"><b>أمورك طيبة</b></div><div id="app"></div><div id="m"></div><div id="ts"></div><div id="sb"></div><header id="tb"></header><div id="ov" data-a="menu"></div><aside id="dw"></aside>
+<div id="lk"><form class="sh"><h3>أمورك طيبة</h3><small>أدخل رمز PIN</small><input id="pi" type="password" inputmode="numeric" autocomplete="off" style="text-align:center;font-size:22px"><p class="er" id="pe"></p><button class="b p w">فتح</button></form></div>
 <nav id="nv"></nav>
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>

@@ -1,7 +1,7 @@
 /* حماية: إجبار HTTPS ومنع التضمين داخل إطار */
 if(location.protocol==='http:'&&!/^(localhost|127\.0\.0\.1)$/.test(location.hostname))location.replace('https:'+location.href.slice(5));
 if(window.top!==window.self){try{window.top.location=window.self.location}catch(x){document.documentElement.innerHTML=''}}
-const APP_V='2.6.0';
+const APP_V='2.8.0';
 const $=s=>document.querySelector(s),CUR={EGP:'ج.م',SAR:'ر.س'},METH=['نقدي','بطاقة','تحويل بنكي','أخرى'];
 const DEF=()=>({tx:[],debts:[],pays:[],bud:{},goals:[],sv:[],cats:{exp:['طعام ومشروبات','مواصلات وبنزين','تسوق','فواتير','إيجار وسكن','صحة وأدوية','ترفيه','سفر','اشتراكات','تعليم','أخرى']},set:{base:'EGP',dark:0,pin:null,salt:null,hide:0,photo:''}});let S=DEF();
 let T='h',F={q:''},D={tab:'me',q:'',s:'new',c:'',v:''},R={p:'m',g:'d',from:'',to:'',c:''},H={},HO={},pend=0,hid=0;
@@ -94,7 +94,7 @@ const txi=(x,full)=>`<div class="it x" data-a=etx data-i=${x.id}><div><b>${e(x.d
 function home(){const cc=S.set.base,t=today(),m=t.slice(0,7),pm=prevM(m),td=sumTx(x=>x.d===t),exp=sumTx(x=>x.d.startsWith(m)),pe=sumTx(x=>x.d.startsWith(pm)),me=owed('me'),i=owed('i'),a=exp[cc],b=pe[cc];
  const cp=b===0?(a?'لا مصروفات في الشهر السابق':'—'):`${a>=b?'أعلى':'أقل'} بنسبة ${f(Math.abs(a-b)/b*100)}% من الشهر السابق`;
  return `<img src="${e(BR.logo||'icon-192.png')}" alt="" style="width:96px;height:96px;object-fit:contain;display:block;margin:0 auto 8px"><h1 style="text-align:center">${e(BR.name)}</h1><h3 style="text-align:center">مرحباً ${e(localStorage.getItem('fn:'+ME.id)||WHO())}</h3>${balCard()}<div class="c hero"><div style="display:flex;justify-content:space-between;align-items:center"><button class=ib data-a=dayh aria-label="إخفاء أو إظهار">${ico(localStorage.getItem('hideDay')?'eyeoff':'eye')}</button><small>مصروفات اليوم · ${fdate(t)}</small></div><h2 class=r>${localStorage.getItem('hideDay')?'<bdi>••••••</bdi>':fm(td)}</h2></div>
- <div class=gr><div class=c><small>مصروفات شهر ${mname(m)}</small><b class=r>${fm(exp)}</b></div><div class=c><small>الفرق عن الشهر الماضي</small><b>${dfm(sub(exp,pe))}</b></div>${HD()?'':`<div class=c><small>ديون مستحقة لي</small><b class=g>${fm(me)}</b></div><div class=c><small>ديون مستحقة عليّ</small><b class=r>${fm(i)}</b></div>`}</div>
+ <div class=gr><div class=c><small>مصروفات شهر ${mname(m)}</small><b class=r>${fm(exp)}</b></div><div class=c><small>الفرق عن الشهر الماضي</small><b>${dfm(sub(exp,pe))}</b></div></div>
   
  <div class=c><div class=row style="margin:0 0 6px;align-items:center"><button class=ib data-a=chp>›</button><h3 style="flex:1;text-align:center;margin:0">مصروفات الأشهر</h3><button class=ib data-a=chn ${CH.off?'':'disabled style="opacity:.35"'}>‹</button></div>${chart()}</div><div class=c><h3>آخر المصروفات</h3>${TX().sort(byT).slice(0,5).map(x=>txi(x,1)).join('')||'<small>ابدأ بإضافة أول مصروف</small>'}</div>`}
 let OP={y:null,m:null};
@@ -157,7 +157,7 @@ if('serviceWorker'in navigator){const had=navigator.serviceWorker.controller;let
  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!had||rl)return;rl=1;reload()})}
 
 /* ================= الحسابات والإدارة ووضع الدعم ================= */
-let ME=null,SUP=null,LOADED=false,BR={name:'أموالي',logo:'',reg:true},AU={m:'in',ph:''},AV={t:sessionStorage.getItem('av')||'st',q:'',h:0};
+let ME=null,SUP=null,LOADED=false,BR={name:'أمورك طيبة',logo:'',reg:true},AU={m:'in',ph:''},AV={t:sessionStorage.getItem('av')||'st',q:'',h:0};
 try{SUP=JSON.parse(localStorage.getItem('sup')||'null')}catch{}
 const dev=()=>{const u=navigator.userAgent||'';return{type:/iPad|Tablet/.test(u)?'تابلت':/Mobi|Android|iPhone/.test(u)?'موبايل':'كمبيوتر',os:/Android/.test(u)?'Android':/iPhone|iPad|iPod/.test(u)?'iOS':/Windows/.test(u)?'Windows':/Mac OS/.test(u)?'macOS':/Linux/.test(u)?'Linux':'غير معروف',br:/Edg\//.test(u)?'Edge':/OPR\//.test(u)?'Opera':/Chrome\//.test(u)?'Chrome':/Firefox\//.test(u)?'Firefox':/Safari\//.test(u)?'Safari':'غير معروف'}};
 const okImg=s=>/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+\/=]+$/.test(s||'');
@@ -170,7 +170,7 @@ function diffS(o,n){const ch=[];o=o||{};for(const[k,nm,lb]of COLS){const om=new 
 const DB=IDB('fin-demo2');let dbo=null;
 const dsv=()=>DB('readwrite',s=>s.put(dbo,'db')),dpub=u=>({id:u.id,username:u.username,phone:u.phone,role:u.role,status:u.status});
 async function mk(username,pass,phone,role='user'){const salt=uid();dbo.users.push({id:uid(),username,phone,salt,h:await hp(salt,pass),role,status:'active',plan:'free',created:Date.now(),last:null})}
-async function dload(){if(dbo)return;dbo=await DB('readonly',s=>s.get('db'));if(!dbo){dbo={users:[],data:{},notif:[],fails:[],audit:[],ses:null,set:{app:'أموالي',logo:'',reg:1,nlog:1,nfail:1},plans:['free','pro','premium'].map((id,i)=>({id,name:['Free','Pro','Premium'][i],price:0,cur:'EGP',active:+!i,features:{},limits:{}}))};await mk('admin','admin123','','admin');await dsv()}}
+async function dload(){if(dbo)return;dbo=await DB('readonly',s=>s.get('db'));if(!dbo){dbo={users:[],data:{},notif:[],fails:[],audit:[],ses:null,set:{app:'أمورك طيبة',logo:'',reg:1,nlog:1,nfail:1},plans:['free','pro','premium'].map((id,i)=>({id,name:['Free','Pro','Premium'][i],price:0,cur:'EGP',active:+!i,features:{},limits:{}}))};await mk('admin','admin123','','admin');await dsv()}}
 const alog=(action,target,detail='')=>dbo.audit.unshift({at:Date.now(),actor:ME.username,target:target||'',action,detail});
 const DEMO={
  async init(){await dload();const u=dbo.users.find(x=>x.id===dbo.ses&&x.status==='active');return u?dpub(u):null},
@@ -210,7 +210,7 @@ async function fn(a,b={},auth=true){const{data:{session}}=await SB().auth.getSes
 const SUPA={
  async init(){const{data:{session}}=await SB().auth.getSession();if(!session)return null;try{return await this.prof(session.user.id)}catch{const c=JSON.parse(localStorage.getItem('mp')||'null');return c&&c.id===session.user.id?c:null}},
  async prof(id){const{data,error}=await SB().from('profiles').select('id,username,phone,role,status').eq('id',id).single();if(error)throw error;if(data.status!=='active'){await SB().auth.signOut();return null}localStorage.setItem('mp',JSON.stringify(data));return data},
- async brand(){const{data,error}=await SB().from('app_settings').select('key,value').in('key',['app_name','logo','reg_open']);if(error)throw error;const m=Object.fromEntries((data||[]).map(r=>[r.key,r.value]));return{name:m.app_name||'أموالي',logo:okImg(m.logo)?m.logo:'',reg:m.reg_open!==false}},
+ async brand(){const{data,error}=await SB().from('app_settings').select('key,value').in('key',['app_name','logo','reg_open']);if(error)throw error;const m=Object.fromEntries((data||[]).map(r=>[r.key,r.value]));return{name:m.app_name&&m.app_name!=='\u0623\u0645\u0648\u0627\u0644\u064a'?m.app_name:'أمورك طيبة',logo:okImg(m.logo)?m.logo:'',reg:m.reg_open!==false}},
  async signUp(u,p){await fn('signup',{username:u,password:p},false);return this.signIn(u,p)},
  async signIn(u,p){try{await fn('login_check',{username:u},false)}catch(x){if(/كثيرة/.test(x.message))throw x}const{data,error}=await SB().auth.signInWithPassword({email:em(u),password:p});if(error){fn('log_login',{ok:false,username:u,dev:dev()},false).catch(()=>{});throw Error('اسم المستخدم أو كلمة المرور غير صحيحة')}const pr=await this.prof(data.user.id);if(!pr)throw Error('الحساب موقوف، تواصل مع الإدارة');fn('log_login',{ok:true,dev:dev()}).catch(()=>{});return pr},
  async out(){localStorage.removeItem('mp');await SB().auth.signOut();await dualStore.removeItem('amwali-auth')},
@@ -438,7 +438,7 @@ async function sync(){if(busy||!ME||!LOADED||(ME.role==='admin'&&!SUP)||$('#m').
  try{await queue(async()=>{if(cj(S)!==cj(BASE))return push();const id=CK(),v=await API.load();if(!v||!ME||CK()!==id||cj(S)!==cj(BASE))return;const th=toDoc(v);if(cj(th)!==SRV){S=th;BASE=copy(th);SRV=cj(th);render()}})}catch{}busy=false}
 setInterval(()=>{if(!document.hidden)sync()},30000);
 /* ---- شاشة أول تشغيل ---- */
-const ONB=[['home','أهلًا بك في أموالي','تطبيق بسيط يجمع مصروفاتك وديونك ومدخراتك في مكان واحد، بالعربية وبدون تعقيد.'],
+const ONB=[['home','أهلًا بك في أمورك طيبة','تطبيق بسيط يجمع مصروفاتك وديونك ومدخراتك في مكان واحد، بالعربية وبدون تعقيد.'],
  ['list','المبلغ اللي معي والمصروفات','سجّل المبلغ الذي معك، وكل مصروف تضيفه يُخصم منه تلقائيًا. المصروفات مرتبة بالسنة ثم الشهر ثم اليوم، مع إجمالي كل يوم.'],
  ['swap','الديون','ديون لي وديون عليّ في صفحتين منفصلتين. سجّل السداد الجزئي أو الكامل فيظهر لك الباقي، ويُحسب لك منذ متى الدين.'],
  ['save','الادخار','أنشئ أهدافًا بنسبة تقدم وموعد وخطة شهرية، واستفد من صندوق الطوارئ.'],
@@ -513,7 +513,7 @@ Object.assign(A,{
  async sgdel(d){if(!await ask('حذف هذا الاقتراح؟'))return;try{await API.adm('sugdel',{id:d.i});admBody()}catch(x){toast(x.message)}}});
 document.addEventListener('change',ev=>{const t=ev.target;if(t.id==='mt'){if(t.checked){localStorage.removeItem('mute');snd('ok')}else localStorage.setItem('mute','1')}});
 /* إخفاء الشاشة الافتتاحية بعد اكتمال الرسم (حد أدنى 2.3 ثانية من فتح التطبيق) */
-function spOff(){const s=document.getElementById('sp');if(!s)return;setTimeout(()=>{s.classList.add('out');setTimeout(()=>s.remove(),500)},Math.max(0,2300-performance.now()))}
+function spOff(){const s=document.getElementById('sp');if(!s)return;setTimeout(()=>{s.classList.add('out');setTimeout(()=>s.remove(),500)},Math.max(0,(document.documentElement.classList.contains('re')?0:2300)-performance.now()))}
 setTimeout(spOff,6000);
 /* ===== ميزانية الشهر (المبلغ اللي معي) + سجل الديون المستقل ===== */
 const cm=()=>today().slice(0,7);
@@ -533,7 +533,7 @@ function monthPdf(){const m=$('#pm').value||cm(),tx=S.tx.filter(x=>x.d.startsWit
  tb=(h,r)=>`<table><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr>${r.map(l=>`<tr>${l.map(x=>`<td>${e(x??'')}</td>`).join('')}</tr>`).join('')}</table>`,tot={},cat={};
  for(const x of tx){tot[x.c]=round((tot[x.c]||0)+x.a);const k=(x.cat||'غير محدد')+'|'+x.c;cat[k]=round((cat[k]||0)+x.a)}
  let p=document.getElementById('pr');if(!p){p=document.createElement('div');p.id='pr';document.body.appendChild(p)}
- p.innerHTML=`<h1>أموالي: تقرير شهر ${e(m)}</h1><h3>الإجمالي: ${Object.entries(tot).map(([c,v])=>`${f(v)} ${CUR[c]}`).join(' ، ')||'لا توجد مصروفات'}</h3><h3>حسب التصنيف</h3>${tb(['التصنيف','المبلغ'],Object.entries(cat).map(([k,v])=>{const[n,c]=k.split('|');return[n,f(v)+' '+CUR[c]]}))}<h3>المصروفات</h3>${tb(['التاريخ','التصنيف','الوصف','المبلغ'],tx.map(x=>[x.d.slice(0,10),x.cat,x.desc,f(x.a)+' '+CUR[x.c]]))}${HD()?'':'<h3>الديون المفتوحة حتى اليوم</h3>'+tb(['النوع','الاسم','المتبقي'],S.debts.filter(d=>rem(d)>0).map(d=>[d.dir==='me'?'لي':'عليّ',d.p,f(rem(d))+' '+CUR[d.c]]))}`;
+ p.innerHTML=`<h1>أمورك طيبة: تقرير شهر ${e(m)}</h1><h3>الإجمالي: ${Object.entries(tot).map(([c,v])=>`${f(v)} ${CUR[c]}`).join(' ، ')||'لا توجد مصروفات'}</h3><h3>حسب التصنيف</h3>${tb(['التصنيف','المبلغ'],Object.entries(cat).map(([k,v])=>{const[n,c]=k.split('|');return[n,f(v)+' '+CUR[c]]}))}<h3>المصروفات</h3>${tb(['التاريخ','التصنيف','الوصف','المبلغ'],tx.map(x=>[x.d.slice(0,10),x.cat,x.desc,f(x.a)+' '+CUR[x.c]]))}${HD()?'':'<h3>الديون المفتوحة حتى اليوم</h3>'+tb(['النوع','الاسم','المتبقي'],S.debts.filter(d=>rem(d)>0).map(d=>[d.dir==='me'?'لي':'عليّ',d.p,f(rem(d))+' '+CUR[d.c]]))}`;
  window.print()}
 A.pdf=monthPdf;
 A.dayh=()=>{localStorage.getItem('hideDay')?localStorage.removeItem('hideDay'):localStorage.setItem('hideDay','1');render()};
